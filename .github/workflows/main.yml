@@ -1,21 +1,21 @@
 name: Build PWA APK
-on:
+​on:
 push:
 branches:
 - main
-jobs:
+​jobs:
 build:
 runs-on: ubuntu-latest
 steps:
 - name: Checkout code
-uses:actions/checkout@v3
-- name: Setup Node.js
+uses: actions/checkout@v3
+​- name: Setup Node.js
 uses: actions/setup-node@v3
 with:
 node-version: '20'
-- name: Install dependencies
+​- name: Install dependencies
 run: npm install
-- name: Build project
+​- name: Build project
 run: npm run build
-- name: Package as APK
-run: npx @bubblewrap/cli init --urlhttps://sceneflix-adyaan.netlify.app
+​- name: Package as APK
+run: npx @bubblewrap/cli init --url https://sceneflix-adyaan.netlify.app
