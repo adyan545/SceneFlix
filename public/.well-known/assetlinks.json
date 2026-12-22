@@ -1,14 +1,8 @@
-[
-  {
-    "relation": [
-      "delegate_permission/common.handle_all_urls"
-    ],
-    "target": {
-      "namespace": "android_app",
-      "package_name": "app.netlify.sceneflix_adyaan.twa",
-      "sha256_cert_fingerprints": [
-        "56:42:87:E1:03:6E:0B:68:53:4D:6C:4A:92:6C:92:4C:21:65:FF:87:3B:A8:9F:13:16:DF:28:1D:41:1D:31:CA"
-      ]
-    }
-  }
-]
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "dev.workers.adyaan.sceneflix.twa",
+        "sha256_cert_fingerprints": ["56:42:87:E1:03:6E:0B:68:53:4D:6C:4A:92:6C:92:4C:21:65:FF:87:3B:A8:9F:13:16:DF:28:1D:41:1D:31:CA"]
+      }
+    }]
