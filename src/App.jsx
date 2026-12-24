@@ -3383,7 +3383,7 @@ const playIntroAudio = () => {
             {isOwner && (
               <button
                 onClick={() => setShowOwnerCenter(true)}
-                className="bg-amber-500/15 border border-amber-500/40 text-amber-300 px-3 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1.5"
+                className="bg-amber-500/15 border border-amber-400/70 text-amber-200 px-3 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1.5 shadow-[0_0_20px_rgba(245,158,11,0.35)]"
               >
                 <Shield className="w-3.5 h-3.5" /> Owner
               </button>
@@ -3429,7 +3429,7 @@ const playIntroAudio = () => {
         )}
       </header>
 
-      <main {...uiProps} data-cats={ui.cats} data-big={big || undefined} className="max-w-5xl mx-auto px-4 pt-4 space-y-5">
+      <main {...uiProps} {...bentoOwnerAttrs} data-cats={ui.cats} data-big={big || undefined} className={ui.id === 1 ? "max-w-5xl mx-auto px-4 pt-4 space-y-5 font-sans tracking-tight" : "max-w-5xl mx-auto px-4 pt-4 space-y-5"}>
         {copyToast && (
           <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[999] bg-emerald-500 text-black text-xs font-black px-4 py-2 rounded-full shadow-2xl">
             {copyToast}
