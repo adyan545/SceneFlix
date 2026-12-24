@@ -8,7 +8,7 @@ const M = 'Movies • Anime • Web Series • Games';
 // Amethyst Shard, Sakura Shrine, Neon Butterfly, Emerald Matrix, Scarlet Blade
 export const UIS = [
   { id: 0, name: 'Original', a: '#ef4444', b: '#09090b', solid: '#dc2626', title: 'Download • Edit • Enjoy', sub: M, cats: 'quad', art: 'crimson' },
-  { id: 1, name: 'Midnight Bento', ch: 'bento', a: '#818cf8', b: '#1e1b4b', solid: '#6366f1', title: 'Download \u2022 Edit \u2022 Enjoy', sub: 'Soft Bento Grid Edition', cats: 'quad', art: 'ring' },
+  { id: 1, name: 'Midnight Bento', ch: 'bento', a: '#ff2e55', b: '#1b0f35', solid: '#7c3aed', title: 'WELCOME TO SCENEFLIX', sub: 'A Heaven For Editors', cats: 'quad', art: 'moon' },
   { id: 2, name: 'Sunrise Blaze', ch: 'sunrise', a: '#fb7185', b: '#4a1a0a', solid: '#f43f5e', title: 'Download \u2022 Edit \u2022 Enjoy', sub: 'Warm Sunrise Edition', cats: 'tiles', art: 'moon' },
   { id: 3, name: 'Ocean Depth', ch: 'ocean', a: '#22d3ee', b: '#083344', solid: '#0891b2', title: 'Download \u2022 Edit \u2022 Enjoy', sub: 'Deep Sea Wave Edition', cats: 'quad', art: 'beam' },
   { id: 4, name: 'Forest Mist', ch: 'forest', a: '#4ade80', b: '#052e16', solid: '#16a34a', title: 'Download \u2022 Edit \u2022 Enjoy', sub: 'Misty Woods Edition', cats: 'tiles', art: 'slash' },
