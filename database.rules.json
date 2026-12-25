@@ -1,8 +1,0 @@
-{
-  "rules": {
-    ".read": true,
-    "sceneflix": {
-      ".write": "auth != null && auth.uid === 'REPLACE_WITH_OWNER_FIREBASE_UID'"
-    }
-  }
-}
