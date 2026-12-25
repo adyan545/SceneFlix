@@ -1146,6 +1146,7 @@ export function JarvisAssistant() {
         <Bot className="w-4 h-4 text-cyan-400" />
         <h3 className="text-xs font-black text-white">JARVIS AI Guide</h3>
       </div>
+      <button type="button" onClick={() => window.dispatchEvent(new Event('sf-open-jarvis'))} className="w-full flex items-center justify-center gap-2 rounded-xl bg-cyan-500 text-black font-black text-xs py-2.5"><Bot className="w-4 h-4" /> Launch Full Voice JARVIS</button>
       <div className="bg-black/70 border border-white/10 rounded-xl p-3 text-xs text-cyan-100 leading-relaxed">
         {reply}
       </div>

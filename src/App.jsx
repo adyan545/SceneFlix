@@ -11,7 +11,7 @@ import {
   BarChart3, Star, UserCheck, Eye, RefreshCw, AlertCircle,
   Bookmark, Clock, Bell, Settings, Cpu, FolderHeart, FileCheck2,
   History, Wand2, Compass, ShieldAlert, AlertTriangle, Grid, List, Sun, Moon, User, CalendarDays,
-  Home
+  Home, Bot, Mic
 } from 'lucide-react';
 import { UIS, UiHero, UiSettings, EditIdea, CharArt, FxBurst } from './uiPacks.jsx';
 import { SceneFlixV19Suite } from './SceneFlixV19.jsx';
@@ -1910,6 +1910,17 @@ export default function App() {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [saveToast, setSaveToast] = useState(false);
   const [navPath, setNavPath] = useState([]);
+  const [showJarvis, setShowJarvis] = useState(false);
+  const [jarvisInput, setJarvisInput] = useState('');
+  const [jarvisBusy, setJarvisBusy] = useState(false);
+  const [jarvisListening, setJarvisListening] = useState(false);
+  const [jarvisMessages, setJarvisMessages] = useState([{ role: 'assistant', content: "Hello, I'm JARVIS. Welcome to SceneFlix. How may I assist you today?" }]);
+  const jarvisRecognitionRef = useRef(null);
+  useEffect(() => {
+    const openJarvis = () => { setShowJarvis(true); if (jarvisMessages.length === 1) jarvisSpeak("Hello, I'm JARVIS. Welcome to SceneFlix."); };
+    window.addEventListener('sf-open-jarvis', openJarvis);
+    return () => window.removeEventListener('sf-open-jarvis', openJarvis);
+  }, [jarvisMessages.length]);
   const [searchQuery, setSearchQuery] = useState('');
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
   const [showCategorySearch, setShowCategorySearch] = useState(false);
@@ -2975,6 +2986,132 @@ const playIntroAudio = () => {
       try { localStorage.setItem('sf_bookmarks_v1', JSON.stringify(next)); } catch {}
       return next;
     });
+  };
+
+  const jarvisSpeak = (text) => {
+    try {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(String(text || ''));
+        utterance.rate = 1.02;
+        utterance.pitch = 0.92;
+        utterance.lang = 'en-US';
+        window.speechSynthesis.speak(utterance);
+      }
+    } catch (err) { console.warn('JARVIS speech unavailable', err); }
+  };
+
+  const jarvisFindDestination = (raw) => {
+    const query = String(raw || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!query) return null;
+    const clean = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    const candidates = [];
+    const walk = (node, path, catName) => {
+      const name = clean(node?.name || node?.title);
+      if (name && (name === query || name.includes(query) || query.includes(name))) candidates.push({ node, path, catName, score: name === query ? 100 : Math.min(name.length, query.length) });
+      (node?.clips || []).forEach((clip) => {
+        const title = clean(clip.title);
+        if (title && (title === query || title.includes(query) || query.includes(title))) candidates.push({ node: clip, path, catName, isClip: true, score: title === query ? 110 : Math.min(title.length, query.length) });
+      });
+      (node?.folders || node?.subFolders || []).forEach((child) => walk(child, [...path, child.id], catName));
+    };
+    (vault || []).forEach((cat) => walk(cat, [cat.id], cat.name));
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates[0] || null;
+  };
+
+  const jarvisRunCommand = (prompt) => {
+    const raw = String(prompt || '').trim();
+    const lower = raw.toLowerCase();
+    const openIntent = /\b(open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo)\b/.test(lower);
+    if (!openIntent) return null;
+    const destinationText = lower.replace(/\b(please|jarvis|open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo|the|a|an|scenepacks?|category|folder)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const found = jarvisFindDestination(destinationText) || jarvisFindDestination(raw.replace(/\b(open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo|please|jarvis)\b/gi, '').trim());
+    if (!found) return { reply: `I couldn't find \"${destinationText || raw}\" in the current SceneFlix library. Try saying the exact category, folder, character, or scenepack name.` };
+    setActiveTab('vault');
+    setNavPath(found.path);
+    setCategorySearchQuery('');
+    setShowCategorySearch(false);
+    if (found.path.length === 1) {
+      const cat = vault.find((c) => c.id === found.path[0]);
+      if (cat) trackCategoryOpen(cat);
+    }
+    return { reply: `Okay, I'm opening ${found.node?.name || found.node?.title || destinationText} for you.` };
+  };
+
+  const sendJarvisMessage = async (promptText) => {
+    const prompt = String(promptText ?? jarvisInput).trim();
+    if (!prompt || jarvisBusy) return;
+    const nextMessages = [...jarvisMessages, { role: 'user', content: prompt }];
+    setJarvisMessages(nextMessages);
+    setJarvisInput('');
+    setJarvisBusy(true);
+    try {
+      const command = jarvisRunCommand(prompt);
+      if (command) {
+        setJarvisMessages((m) => [...m, { role: 'assistant', content: command.reply }]);
+        jarvisSpeak(command.reply);
+        return;
+      }
+      const apiUrl = import.meta.env.VITE_JARVIS_API_URL;
+      if (!apiUrl) {
+        const reply = /who (are|is) (the )?owner|about (the )?owner|owner of sceneflix/i.test(prompt)
+          ? 'SceneFlix identifies its creator and owner as Adyaan Ahmad, known in the app as @adyaan_aep. I only know the owner details that are publicly configured in this app.'
+          : /what can you do|help|features/i.test(prompt)
+            ? 'I can help you explore SceneFlix, find categories, folders and scenepacks by voice or text, and explain app features. For general knowledge and open-ended conversation, connect a secure AI backend using VITE_JARVIS_API_URL.'
+            : 'I can navigate your SceneFlix library and answer basic app questions. For ChatGPT-like general conversation, the secure JARVIS AI backend still needs to be connected.';
+        setJarvisMessages((m) => [...m, { role: 'assistant', content: reply }]);
+        jarvisSpeak(reply);
+        return;
+      }
+      const response = await fetch(apiUrl, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: nextMessages.slice(-16),
+          appContext: {
+            appName: 'SceneFlix', owner: 'Adyaan Ahmad (@adyaan_aep)', currentUser: isOwner ? 'Owner' : (userAlias || 'Member'),
+            currentCategory: currentContext.cat?.name || null, currentFolder: currentContext.fol?.name || null,
+            currentSubfolder: currentContext.sub?.name || null,
+            categories: (vault || []).map((cat) => ({ name: cat.name, folders: (cat.folders || []).map((folder) => folder.name) })),
+            libraryIndex: (allVaultClips || []).slice(0, 300).map((clip) => ({ title: clip.title, category: clip.catName, folder: clip.folName, subfolder: clip.subName })),
+            features: ['4K scenepack library', 'Movies, Anime and Webseries categories', 'community', 'requests', 'bookmarks', 'downloads', 'advanced tools', 'owner controls', 'Scene DNA profile', 'Scene Pack Health Checker', 'Scene Pack Version History', 'community posts and comments', 'user profiles and direct messaging']
+          }
+        })
+      });
+      if (!response.ok) throw new Error(`AI service returned ${response.status}`);
+      const data = await response.json();
+      const reply = data.reply || data.message || data.choices?.[0]?.message?.content || 'I could not prepare a response.';
+      if (data.action?.type === 'navigate') {
+        const target = jarvisFindDestination(data.action.target || '');
+        if (target) { setActiveTab('vault'); setNavPath(target.path); }
+      }
+      setJarvisMessages((m) => [...m, { role: 'assistant', content: reply }]);
+      jarvisSpeak(reply);
+    } catch (err) {
+      const reply = `I couldn't connect to my AI service. ${err.message || 'Please check the JARVIS backend configuration.'}`;
+      setJarvisMessages((m) => [...m, { role: 'assistant', content: reply }]);
+      jarvisSpeak(reply);
+    } finally { setJarvisBusy(false); }
+  };
+
+  const startJarvisListening = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      const reply = 'Voice recognition is not supported in this browser. Please use Chrome or type your command.';
+      setJarvisMessages((m) => [...m, { role: 'assistant', content: reply }]);
+      jarvisSpeak(reply);
+      return;
+    }
+    try {
+      const recognition = new SpeechRecognition();
+      jarvisRecognitionRef.current = recognition;
+      recognition.lang = 'en-IN'; recognition.interimResults = false; recognition.maxAlternatives = 1;
+      recognition.onstart = () => setJarvisListening(true);
+      recognition.onend = () => setJarvisListening(false);
+      recognition.onerror = () => setJarvisListening(false);
+      recognition.onresult = (event) => sendJarvisMessage(event.results?.[0]?.[0]?.transcript || '');
+      recognition.start();
+    } catch { setJarvisListening(false); }
   };
 
   const trackCategoryOpen = (category) => {
@@ -4164,6 +4301,7 @@ const playIntroAudio = () => {
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="text-base font-black text-white">{currentContext.cat.name} Folders</h2>
                       <div className="flex items-center gap-2">
+                        <button type="button" onClick={() => { setShowJarvis(true); const greeting = `Find With JARVIS is ready. Tell me what to open inside ${currentContext.cat.name}.`; setJarvisMessages((m) => [...m, { role: 'assistant', content: greeting }]); jarvisSpeak(greeting); }} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-[11px] font-black"><Bot className="w-3.5 h-3.5" /> Find With JARVIS</button>
                         <button type="button" onClick={() => { setShowCategorySearch((v) => !v); setCategorySearchQuery(''); }} className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300" title="Search folders and characters"><Search className="w-3.5 h-3.5" /></button>
                         {isOwner && (
                         <button
@@ -7228,6 +7366,30 @@ const playIntroAudio = () => {
         </div>
       )}
 
+            <button type="button" onClick={() => { setShowJarvis(true); if (jarvisMessages.length === 1) jarvisSpeak("Hello, I'm JARVIS. Welcome to SceneFlix."); }} className="fixed z-[90] bottom-24 right-4 sm:bottom-6 sm:right-6 flex items-center gap-2 rounded-full bg-cyan-500 hover:bg-cyan-400 text-black font-black text-xs px-4 py-3 shadow-[0_0_28px_rgba(34,211,238,.35)] border border-cyan-200/50"><Bot className="w-5 h-5" /> JARVIS</button>
+            {showJarvis && (
+              <div className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) setShowJarvis(false); }}>
+                <section className="w-full sm:max-w-lg h-[88dvh] sm:h-[88vh] max-h-[720px] bg-[#070d15] border border-cyan-400/30 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+                  <header className="flex items-center gap-3 p-4 border-b border-cyan-500/20 bg-gradient-to-r from-cyan-950/70 to-black">
+                    <div className="w-11 h-11 rounded-full border border-cyan-300/50 bg-cyan-400/10 flex items-center justify-center text-cyan-300"><Bot className="w-6 h-6" /></div>
+                    <div className="flex-1"><h2 className="text-sm font-black tracking-widest text-white">J.A.R.V.I.S.</h2><p className="text-[10px] text-cyan-300">SCENEFLIX INTELLIGENCE • {jarvisListening ? 'LISTENING' : jarvisBusy ? 'THINKING' : 'ONLINE'}</p></div>
+                    <button onClick={() => { window.speechSynthesis?.cancel?.(); setShowJarvis(false); }} className="p-2 text-zinc-400 hover:text-white"><X className="w-5 h-5" /></button>
+                  </header>
+                  <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                    {jarvisMessages.map((msg, i) => <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[88%] rounded-2xl px-3.5 py-3 text-xs leading-relaxed whitespace-pre-wrap ${msg.role === 'user' ? 'bg-cyan-600 text-white rounded-br-md' : 'bg-slate-900 border border-cyan-500/20 text-cyan-50 rounded-bl-md'}`}>{msg.content}</div></div>)}
+                    {jarvisBusy && <div className="text-[11px] text-cyan-300 animate-pulse">JARVIS is processing your request...</div>}
+                  </div>
+                  <div className="p-3 border-t border-cyan-500/20 bg-black/50">
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={startJarvisListening} className={`shrink-0 w-11 h-11 rounded-xl flex items-center justify-center border ${jarvisListening ? 'bg-rose-500/20 border-rose-400 text-rose-300 animate-pulse' : 'bg-cyan-500/15 border-cyan-400/40 text-cyan-200'}`} title="Speak to JARVIS"><Mic className="w-5 h-5" /></button>
+                      <input value={jarvisInput} onChange={(e) => setJarvisInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && sendJarvisMessage()} placeholder="Talk to JARVIS or type a command..." className="min-w-0 flex-1 bg-slate-900 border border-white/10 rounded-xl px-3 py-3 text-xs text-white outline-none focus:border-cyan-400" />
+                      <button type="button" disabled={jarvisBusy || !jarvisInput.trim()} onClick={() => sendJarvisMessage()} className="w-11 h-11 rounded-xl bg-cyan-500 text-black flex items-center justify-center disabled:opacity-40"><Send className="w-4 h-4" /></button>
+                    </div>
+                    <p className="text-[9px] text-zinc-500 mt-2 text-center">Voice input requires browser microphone permission. Spoken replies use your device's speech engine.</p>
+                  </div>
+                </section>
+              </div>
+            )}
             <SceneFlixV19Suite />
     </div>
   );
