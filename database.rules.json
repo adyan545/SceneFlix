@@ -1,0 +1,20 @@
+{
+  "rules": {
+    ".read": true,
+    "sceneflix": {
+      ".write": "auth != null && auth.uid === 'REPLACE_WITH_OWNER_FIREBASE_UID'",
+      "analytics": {
+        "users": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "events": {
+          "$eventId": {
+            ".write": "auth != null && newData.child('installId').val() === auth.uid"
+          }
+        }
+      }
+    }
+  }
+}
