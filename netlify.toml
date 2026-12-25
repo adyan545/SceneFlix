@@ -9,6 +9,11 @@
     Access-Control-Allow-Origin = "*"
 
 [[redirects]]
+  from = "/api/jarvis"
+  to = "/.netlify/functions/jarvis"
+  status = 200
+
+[[redirects]]
   from = "/.well-known/*"
   to = "/.well-known/:splat"
   status = 200
