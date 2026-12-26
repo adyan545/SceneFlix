@@ -1624,6 +1624,10 @@ function CrudFormModal({ modal, onClose, onSave }) {
 // ============================================================================
 // MAIN SCENEFLIX APPLICATION
 // ============================================================================
+const InstaIcon = ({ className }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r="1" fill="currentColor" /></svg>
+);
+
 export default function App() {
   const load = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
   const [uiId, setUiId] = useState(() => {
@@ -2196,6 +2200,43 @@ export default function App() {
     return 'u-' + (userHandle || '@editor').replace(/[^a-z0-9_]/gi, '').toLowerCase();
   }, [isOwner, userHandle]);
 
+  const [pollVotes, setPollVotes] = useState({});
+  const [deletedPosts, setDeletedPosts] = useState(() => { try { return JSON.parse(localStorage.getItem('sf_deleted_posts') || '{}'); } catch { return {}; } });
+  const tabRef = useRef(activeTab);
+  tabRef.current = activeTab;
+  useEffect(() => {
+    const a = onValue(ref(db, 'sceneflix/pollVotes'), (s) => setPollVotes(s.val() || {}));
+    const b = onValue(ref(db, 'sceneflix/deletedPosts'), (s) => setDeletedPosts((p) => ({ ...p, ...(s.val() || {}) })));
+    return () => { a(); b(); };
+  }, []);
+  const livePolls = weeklyPolls.map((pl) => ({ ...pl, options: (pl.options || []).map((o) => ({ ...o, votes: Object.values(pollVotes[pl.id] || {}).filter((v) => v === o.id).length })) }));
+  useEffect(() => {
+    const name = navPath[navPath.length - 1]?.name;
+    if (!name || !analyticsAuthUid) return;
+    const cur = analyticsUsersRef.current[analyticsAuthUid] || {};
+    const key = String(name).replace(/[.#$/\[\]]/g, ' ');
+    const packViews = { ...(cur.packViews || {}), [key]: (cur.packViews?.[key] || 0) + 1 };
+    analyticsUsersRef.current = { ...analyticsUsersRef.current, [analyticsAuthUid]: { ...cur, packViews } };
+    set(ref(db, `sceneflix/analytics/users/${analyticsAuthUid}/packViews`), packViews).catch(() => {});
+  }, [navPath, analyticsAuthUid]);
+  useEffect(() => {
+    const mine = isOwner ? '@adyaan_aep' : userHandle;
+    const me = isOwner ? 'adyaan_aep' : (userAlias || 'Editor');
+    let seen = {};
+    try { seen = JSON.parse(localStorage.getItem('sf_req_seen') || '{}'); } catch {}
+    const fresh = [];
+    requests.filter((r) => r.requestedHandle === mine).forEach((r) => {
+      const likes = r.likes || 0;
+      const comments = (r.comments || []).filter((c) => c.author !== me).length;
+      const old = seen[r.id] || { likes: 0, comments: 0 };
+      if (likes > old.likes) fresh.push({ id: `l-${r.id}-${likes}`, text: `Aapki request "${r.title}" par naya like`, time: 'Just now', unread: true });
+      if (comments > old.comments) fresh.push({ id: `c-${r.id}-${comments}`, text: `Aapki request "${r.title}" par naya comment`, time: 'Just now', unread: true });
+      seen[r.id] = { likes, comments };
+    });
+    try { localStorage.setItem('sf_req_seen', JSON.stringify(seen)); } catch {}
+    if (fresh.length) setNotifications((prev) => [...fresh, ...prev]);
+  }, [requests, userHandle, userAlias, isOwner]);
+
   const getChatRoomId = (idA, idB) => [idA, idB].sort().join('__');
 
   const getFollowersCount = (uid) => {
@@ -2289,6 +2330,7 @@ export default function App() {
         lastSessionDay: dayKey,
         minutes: (base.minutes || 0) + (base.lastMinuteAt && now - base.lastMinuteAt < 90000 ? 1 : 0),
         lastMinuteAt: now,
+        tabMinutes: { ...(base.tabMinutes || {}), [tabRef.current]: (base.tabMinutes?.[tabRef.current] || 0) + 1 },
         device: /Android/i.test(navigator.userAgent) ? 'Android' : /iPhone|iPad/i.test(navigator.userAgent) ? 'iOS' : /Windows/i.test(navigator.userAgent) ? 'Windows' : /Mac/i.test(navigator.userAgent) ? 'macOS' : 'Other',
         viewport: `${window.innerWidth}x${window.innerHeight}`
       };
@@ -2312,19 +2354,10 @@ export default function App() {
     return msgs.filter((m) => m.senderId !== myProfileId && (m.ts || 0) > lastRead).length;
   };
 
-  const totalUnreadDms = useMemo(() => {
-    return Object.keys(chatMessages).reduce((sum, roomId) => {
-      if (!roomId.includes(myProfileId)) return sum;
-      const msgs = Array.isArray(chatMessages[roomId]) ? chatMessages[roomId] : [];
-      const lastRead = lastReadChats[roomId] || 0;
-      return sum + msgs.filter((m) => m.senderId !== myProfileId && (m.ts || 0) > lastRead).length;
-    }, 0);
-  }, [chatMessages, lastReadChats, myProfileId]);
-
   const openChatWithUser = (u) => {
     setActiveChatUser(u);
     const roomId = getChatRoomId(myProfileId, u.id);
-    const next = { ...lastReadChats, [roomId]: Date.now() };
+    const next = { ...lastReadChats, [roomId]: Math.max(Date.now(), ...(chatMessages[roomId] || []).map((m) => m.ts || 0)) };
     setLastReadChats(next);
     try { localStorage.setItem('sf_last_read_chats_v1', JSON.stringify(next)); } catch {}
   };
@@ -2347,7 +2380,10 @@ export default function App() {
   };
 
   const handleVotePoll = async (pollId, optId) => {
-    if (votedPollMap[pollId]) return;
+    if (!analyticsAuthUid || pollVotes[pollId]?.[analyticsAuthUid]) return;
+    try { await set(ref(db, `sceneflix/pollVotes/${pollId}/${analyticsAuthUid}`), optId); }
+    catch { setCopyToast('Vote save nahi hua'); setTimeout(() => setCopyToast(''), 2000); }
+    return;
     const nextVoted = { ...votedPollMap, [pollId]: optId };
     setVotedPollMap(nextVoted);
     const nextPolls = weeklyPolls.map((pl) =>
@@ -2843,7 +2879,7 @@ export default function App() {
     try {
       localStorage.setItem('adyaan_comm_posts_v2', JSON.stringify(communityPosts));
     } catch {}
-  }, [communityPosts]);
+  }, [communityPosts, deletedPosts]);
 
   useEffect(() => {
     try {
@@ -3182,6 +3218,7 @@ const playIntroAudio = () => {
       handle: isOwner ? '@adyaan_aep' : userHandle,
       role: isOwner ? 'Owner' : 'Member',
       downloads: Number(currentAnalytics.downloads || 0) + 1,
+      downloadLog: [String(clip.title || 'Scenepack'), ...(currentAnalytics.downloadLog || [])].slice(0, 20),
       lastDownloadAt: Date.now(),
       lastDownloadedTitle: clip.title || 'Scenepack',
       lastDownloadedCategory: matchedClip.catName || currentContext.cat?.name || 'Uncategorized'
@@ -3406,8 +3443,26 @@ const playIntroAudio = () => {
   };
 
   const orderedPosts = useMemo(() => {
-    return [...communityPosts].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
-  }, [communityPosts]);
+    return communityPosts.filter((p) => !deletedPosts[p.id]).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+  }, [communityPosts, deletedPosts]);
+
+  const totalUnreadDms = useMemo(() => {
+    return Object.keys(chatMessages).reduce((sum, roomId) => {
+      const ids = roomId.split('__');
+      const other = ids.find((i) => i !== myProfileId);
+      if (!ids.includes(myProfileId) || !allDirectoryProfiles.some((u) => u.id === other)) return sum;
+      const msgs = Array.isArray(chatMessages[roomId]) ? chatMessages[roomId] : [];
+      const lastRead = lastReadChats[roomId] || 0;
+      return sum + msgs.filter((m) => m.senderId !== myProfileId && (m.ts || 0) > lastRead).length;
+    }, 0);
+  }, [chatMessages, lastReadChats, myProfileId, allDirectoryProfiles]);
+
+  useEffect(() => {
+    if (!activeChatUser) return;
+    const room = getChatRoomId(myProfileId, activeChatUser.id);
+    const last = Math.max(0, ...(chatMessages[room] || []).map((m) => m.ts || 0));
+    if (last > (lastReadChats[room] || 0)) setLastReadChats((p) => ({ ...p, [room]: last }));
+  }, [chatMessages, activeChatUser]);
 
   const rankedUsers = useMemo(() => {
     const entries = Object.values(analyticsUsers || {}).filter((u) => u && u.installId);
@@ -3432,8 +3487,15 @@ const playIntroAudio = () => {
         device: u.device || 'Unknown'
       });
     });
-    return Array.from(byInstall.values()).sort((a, b) => (b.xp - a.xp) || (b.lastSeen - a.lastSeen));
-  }, [analyticsUsers]);
+    const rows = new Map();
+    byInstall.forEach((v) => { const k = v.profileId || v.id; const o = rows.get(k); if (!o || v.xp > o.xp) rows.set(k, v); });
+    allDirectoryProfiles.forEach((p) => {
+      if (rows.has(p.id)) return;
+      const minutes = Number(p.minutes || 0), downloads = Number(p.downloads || 0);
+      rows.set(p.id, { id: p.id, profileId: p.id, name: p.name, handle: p.handle, role: p.role || 'Member', minutes, downloads, streak: 0, xp: minutes * 3 + downloads * 25, lastSeen: 0, firstSeen: 0, sessions: 0, device: 'Unknown' });
+    });
+    return Array.from(rows.values()).sort((a, b) => (b.xp - a.xp) || (b.lastSeen - a.lastSeen));
+  }, [analyticsUsers, allDirectoryProfiles]);
 
   const analyticsSummary = useMemo(() => {
     const users = Object.values(analyticsUsers || {}).filter((u) => u && u.installId);
@@ -4714,15 +4776,15 @@ const playIntroAudio = () => {
                   </form>
                 </div>
 
-                {weeklyPolls.map((poll) => {
+                {livePolls.map((poll) => {
                   const totalVotes = (poll.options || []).reduce((s, o) => s + (o.votes || 0), 0) || 1;
-                  const myVote = votedPollMap[poll.id];
+                  const myVote = pollVotes[poll.id]?.[analyticsAuthUid];
                   return (
                     <div key={poll.id} className="bg-zinc-950 border border-purple-500/40 rounded-2xl p-4 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-[10px] font-mono text-purple-300 uppercase">Weekly Battle / Poll</span>
                         <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-mono text-zinc-500">{totalVotes} votes</span>
+                          <span className="text-[10px] font-mono text-zinc-500">{(poll.options || []).reduce((n, o) => n + o.votes, 0)} votes</span>
                           {isOwner && (
                             <button
                               type="button"
@@ -4934,6 +4996,9 @@ const playIntroAudio = () => {
                                 <button
                                   onClick={async () => {
                                     const nextPosts = communityPosts.filter((p) => p.id !== post.id);
+                                    const gone = { ...deletedPosts, [post.id]: true };
+                                    setDeletedPosts(gone);
+                                    try { localStorage.setItem('sf_deleted_posts', JSON.stringify(gone)); await set(ref(db, `sceneflix/deletedPosts/${post.id}`), true); } catch {}
                                     setCommunityPosts(nextPosts);
                                     try { localStorage.setItem('adyaan_comm_posts_v2', JSON.stringify(nextPosts)); } catch {}
                                     try { await set(ref(db, 'sceneflix/posts'), nextPosts); } catch {}
@@ -5293,6 +5358,20 @@ const playIntroAudio = () => {
                 </div>
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4"><h4 className="text-xs font-black text-white mb-3">Most Viewed Categories</h4>{Object.entries(analyticsSummary.categories || {}).sort((a,b)=>b[1]-a[1]).slice(0,8).length ? Object.entries(analyticsSummary.categories || {}).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([name,count])=><div key={name} className="flex items-center gap-3 py-1.5"><span className="text-[11px] text-zinc-300 flex-1 truncate">{name}</span><div className="w-1/2 h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div className="h-full bg-emerald-400 rounded-full" style={{width:`${Math.max(3, count / Math.max(1, ...Object.values(analyticsSummary.categories || {})) * 100)}%`}} /></div><b className="text-[10px] text-emerald-300 w-8 text-right">{count}</b></div>) : <p className="text-[11px] text-zinc-500">Category views will appear as users browse.</p>}</div>
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2"><div className="flex items-center justify-between"><h4 className="text-xs font-black text-white">All Tracked Users</h4><span className="text-[10px] text-zinc-500">{rankedUsers.length} installations</span></div><div className="overflow-x-auto"><table className="w-full text-left text-[10px]"><thead className="text-zinc-500 uppercase"><tr><th className="py-2 pr-2">User</th><th className="py-2 pr-2">Device</th><th className="py-2 pr-2">Minutes</th><th className="py-2 pr-2">Downloads</th><th className="py-2">Last Seen</th></tr></thead><tbody className="divide-y divide-zinc-900">{rankedUsers.map(u=><tr key={u.id}><td className="py-2 pr-2"><b className="text-white">{u.name}</b><div className="text-zinc-500">{u.handle}</div></td><td className="py-2 pr-2 text-zinc-300">{u.device}</td><td className="py-2 pr-2 text-zinc-300">{u.minutes}</td><td className="py-2 pr-2 text-zinc-300">{u.downloads}</td><td className="py-2 text-zinc-400">{u.lastSeen ? new Date(u.lastSeen).toLocaleString() : '—'}</td></tr>)}</tbody></table></div></div>
+                <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 text-[11px] text-zinc-400">
+                  <h4 className="text-xs font-black text-white">Live User Activity</h4>
+                  <p className="break-all">Aapka Firebase UID: {analyticsAuthUid || 'Sign-in fail: Anonymous Auth enable karein'}</p>
+                  <p>Popular packs: {Object.entries(Object.values(analyticsUsers).reduce((m, u) => { Object.entries(u.packViews || {}).forEach(([n, c]) => { m[n] = (m[n] || 0) + c; }); return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, c]) => `${n} (${c})`).join(', ') || 'abhi data nahi'}</p>
+                  {Object.values(analyticsUsers).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0)).map((u) => (
+                    <details key={u.installId || u.profileId} className="border-t border-zinc-800 pt-2">
+                      <summary className="text-white font-bold">{Date.now() - (u.lastSeen || 0) < 120000 ? '🟢' : '⚪'} {u.name} · {u.minutes || 0} min · {u.downloads || 0} downloads</summary>
+                      <p>Last active: {u.lastSeen ? new Date(u.lastSeen).toLocaleString() : 'never'}</p>
+                      <p>Time (section wise): {Object.entries(u.tabMinutes || {}).map(([n, m]) => `${n} ${m}m`).join(', ') || '-'}</p>
+                      <p>Packs khole: {Object.entries(u.packViews || {}).map(([n, c]) => `${n} ×${c}`).join(', ') || '-'}</p>
+                      <p>Downloads: {(u.downloadLog || []).join(', ') || '-'}</p>
+                    </details>
+                  ))}
+                </div>
                 <p className="text-[10px] text-zinc-500">Note: this tracks app installations/devices, not verified human identities. Clearing browser storage or changing devices creates a new installation record.</p>
               </div>
             )}
@@ -5834,11 +5913,12 @@ const playIntroAudio = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        const q = sceneFinderQuery.trim().toLowerCase();
-                        const matches = allVaultClips.filter((c) =>
-                          !q ? true : c.title.toLowerCase().includes(q) || c.folName.toLowerCase().includes(q) || c.catName.toLowerCase().includes(q)
-                        );
-                        setSceneFinderResults((matches.length ? matches : allVaultClips).slice(0, 5));
+                        const words = sceneFinderQuery.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
+                        const matches = allVaultClips
+                          .map((c) => ({ c, n: words.filter((w) => `${c.title} ${c.folName} ${c.catName}`.toLowerCase().includes(w)).length }))
+                          .filter((x) => x.n).sort((x, y) => y.n - x.n).map((x) => x.c);
+                        setSceneFinderResults(matches.slice(0, 10));
+                        if (!matches.length) { setCopyToast('Is naam ka koi pack vault mein nahi mila'); setTimeout(() => setCopyToast(''), 2500); }
                       }}
                       className="w-full bg-red-600 text-white font-black text-xs py-2.5 rounded-xl"
                     >
@@ -6258,7 +6338,7 @@ const playIntroAudio = () => {
             { id: 'advanced', label: 'ADVANCED', icon: Sparkles },
             { id: 'community', label: 'COMMUNITY', icon: Users },
             { id: 'requests', label: 'REQUESTS', icon: Flame },
-            { id: 'connect', label: 'SOCIAL', icon: UsersRound }
+            { id: 'connect', label: 'SOCIAL', icon: InstaIcon }
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
