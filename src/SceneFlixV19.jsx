@@ -1,4 +1,5 @@
-import HeroArena, { HEROES } from './HeroArena';
+import { HEROES } from './HeroArena';
+import HeroArena from './HeroGames';
 import HeroSwing from './HeroSwing';
 import React, { useState, useEffect, useRef } from 'react';
 import { checkOwnerPassword, checkAdminPassword } from './secure.js';
@@ -745,7 +746,7 @@ export function GameModeModal({ open, onClose, logoSrc }) {
             {HEROES.map((h) => (
               <button key={h.id} type="button" onClick={() => setSelected({ id: h.id, hero: h })} style={{ background: `linear-gradient(135deg, ${h.c}, #09090b)` }} className="text-left p-3 rounded-2xl border border-white/20">
                 <p className="text-sm font-black text-white">{h.name}</p>
-                <p className="text-[10px] text-white/70">{h.tip} ▶</p>
+                <p className="text-[10px] text-white/70">Play ▶</p>
               </button>
             ))}
           </div>
