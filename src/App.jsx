@@ -3027,7 +3027,9 @@ const playIntroAudio = () => {
     if (!openIntent) return null;
     const destinationText = lower.replace(/\b(please|jarvis|open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo|the|a|an|scenepacks?|category|folder)\b/g, ' ').replace(/\s+/g, ' ').trim();
     const found = jarvisFindDestination(destinationText) || jarvisFindDestination(raw.replace(/\b(open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo|please|jarvis)\b/gi, '').trim());
-    if (!found) return { reply: `I couldn't find \"${destinationText || raw}\" in the current SceneFlix library. Try saying the exact category, folder, character, or scenepack name.` };
+    // If a spoken destination is not in the local index, let the AI understand
+    // the full request instead of prematurely replying with a navigation error.
+    if (!found) return null;
     setActiveTab('vault');
     setNavPath(found.path);
     setCategorySearchQuery('');
@@ -3055,11 +3057,18 @@ const playIntroAudio = () => {
       }
       const apiUrl = import.meta.env.VITE_JARVIS_API_URL;
       if (!apiUrl) {
+        const lowerPrompt = prompt.toLowerCase();
         const reply = /who (are|is) (the )?owner|about (the )?owner|owner of sceneflix/i.test(prompt)
-          ? 'SceneFlix identifies its creator and owner as Adyaan Ahmad, known in the app as @adyaan_aep. I only know the owner details that are publicly configured in this app.'
+          ? 'SceneFlix was created by Adyaan Ahmad, known as @adyaan_aep. That is the verified public information I have.'
           : /what can you do|help|features/i.test(prompt)
-            ? 'I can help you explore SceneFlix, find categories, folders and scenepacks by voice or text, and explain app features. For general knowledge and open-ended conversation, connect a secure AI backend using VITE_JARVIS_API_URL.'
-            : 'I can navigate your SceneFlix library and answer basic app questions. For ChatGPT-like general conversation, the secure JARVIS AI backend still needs to be connected.';
+            ? 'I can guide you around SceneFlix, find categories, folders and scenepacks, explain app features, and help with common questions. What would you like to know?'
+            : /hello|hi|hey|namaste|good morning|good evening/i.test(lowerPrompt)
+              ? 'Hello! I am here. What would you like to talk about?'
+              : /who are you|your name/i.test(lowerPrompt)
+                ? "I'm JARVIS, your personal assistant inside SceneFlix. I can help you explore the app and answer your questions."
+                : /open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo/i.test(lowerPrompt)
+                  ? `I couldn't find that exact name in the current SceneFlix library. Try the category, folder, or scenepack name as it appears in the app.`
+                  : "I'd be happy to help with that. My extended knowledge is temporarily unavailable, but I can still guide you through SceneFlix. Ask me about the app or tell me what you'd like to open.";
         setJarvisMessages((m) => [...m, { role: 'assistant', content: reply }]);
         jarvisSpeak(reply);
         return;
@@ -3088,7 +3097,8 @@ const playIntroAudio = () => {
       setJarvisMessages((m) => [...m, { role: 'assistant', content: reply }]);
       jarvisSpeak(reply);
     } catch (err) {
-      const reply = `I couldn't connect to my AI service. ${err.message || 'Please check the JARVIS backend configuration.'}`;
+      console.warn('JARVIS request failed:', err);
+      const reply = "I'm having a little trouble answering that right now. Please try again in a moment. I can still help you navigate SceneFlix.";
       setJarvisMessages((m) => [...m, { role: 'assistant', content: reply }]);
       jarvisSpeak(reply);
     } finally { setJarvisBusy(false); }
@@ -3654,6 +3664,15 @@ const playIntroAudio = () => {
           </button>
 
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => { setShowJarvis(true); if (jarvisMessages.length === 1) jarvisSpeak("Hello, I'm JARVIS. Welcome to SceneFlix."); }}
+              className="relative bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 p-2 rounded-xl"
+              title="Talk to JARVIS"
+              aria-label="Open JARVIS"
+            >
+              <Bot className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -7366,7 +7385,6 @@ const playIntroAudio = () => {
         </div>
       )}
 
-            <button type="button" onClick={() => { setShowJarvis(true); if (jarvisMessages.length === 1) jarvisSpeak("Hello, I'm JARVIS. Welcome to SceneFlix."); }} className="fixed z-[90] bottom-24 right-4 sm:bottom-6 sm:right-6 flex items-center gap-2 rounded-full bg-cyan-500 hover:bg-cyan-400 text-black font-black text-xs px-4 py-3 shadow-[0_0_28px_rgba(34,211,238,.35)] border border-cyan-200/50"><Bot className="w-5 h-5" /> JARVIS</button>
             {showJarvis && (
               <div className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) setShowJarvis(false); }}>
                 <section className="w-full sm:max-w-lg h-[88dvh] sm:h-[88vh] max-h-[720px] bg-[#070d15] border border-cyan-400/30 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden">
