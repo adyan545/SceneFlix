@@ -3105,7 +3105,7 @@ const playIntroAudio = () => {
         jarvisSpeak(command.reply);
         return;
       }
-      const apiUrl = import.meta.env.VITE_JARVIS_API_URL;
+      const apiUrl = import.meta.env.VITE_JARVIS_API_URL || '/api/jarvis';
       if (!apiUrl) {
         const lowerPrompt = prompt.toLowerCase();
         const reply = /who (are|is) (the )?owner|about (the )?owner|owner of sceneflix/i.test(prompt)
@@ -3154,7 +3154,21 @@ const playIntroAudio = () => {
     } finally { setJarvisBusy(false); }
   };
 
+  const jarvisMicRef = useRef({});
+  useEffect(() => {
+    if (!showJarvis) return;
+    jarvisMicRef.current.blocked = false;
+    const tick = setInterval(() => {
+      const m = jarvisMicRef.current;
+      const talking = window.speechSynthesis?.speaking;
+      if (talking || m.busy || document.hidden) { try { jarvisRecognitionRef.current?.abort(); } catch {} return; }
+      if (!m.on && !m.blocked) m.start?.();
+    }, 500);
+    return () => { clearInterval(tick); try { jarvisRecognitionRef.current?.abort(); } catch {} };
+  }, [showJarvis]);
+
   const startJarvisListening = () => {
+    if (jarvisMicRef.current.on) return;
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
       const reply = 'Voice recognition is not supported in this browser. Please use Chrome or type your command.';
@@ -3166,13 +3180,16 @@ const playIntroAudio = () => {
       const recognition = new SpeechRecognition();
       jarvisRecognitionRef.current = recognition;
       recognition.lang = 'en-IN'; recognition.interimResults = false; recognition.maxAlternatives = 1;
+      jarvisMicRef.current.on = true;
       recognition.onstart = () => setJarvisListening(true);
-      recognition.onend = () => setJarvisListening(false);
-      recognition.onerror = () => setJarvisListening(false);
+      recognition.onend = () => { jarvisMicRef.current.on = false; setJarvisListening(false); };
+      recognition.onerror = (e) => { if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) jarvisMicRef.current.blocked = true; setJarvisListening(false); };
       recognition.onresult = (event) => sendJarvisMessage(event.results?.[0]?.[0]?.transcript || '');
       recognition.start();
-    } catch { setJarvisListening(false); }
+    } catch { jarvisMicRef.current.on = false; setJarvisListening(false); }
   };
+  jarvisMicRef.current.start = startJarvisListening;
+  jarvisMicRef.current.busy = jarvisBusy;
 
   const trackCategoryOpen = (category) => {
     if (!category?.id) return;
