@@ -228,7 +228,7 @@ function MiniGameRunner({ game, logoSrc, onBack }) {
   const reflexStartRef = useRef(0);
 
   // Memory Match state
-  const symbols = ['🕷️', '🎬', '⚡', '🔥', '🛡️', '🎯'];
+  const symbols = ['🕸', '🎬', '⚡', '🔥', '🛡️', '🎯'];
   const [cards, setCards] = useState(() =>
     [...symbols, ...symbols].sort(() => Math.random() - 0.5).map((sym, i) => ({ id: i, sym, flipped: false, matched: false }))
   );
@@ -458,7 +458,7 @@ function MiniGameRunner({ game, logoSrc, onBack }) {
                 style={{ bottom: `${24 + jumpY}px`, left: '18%' }}
                 className="absolute text-3xl transition-all duration-200"
               >
-                🕷️
+                🕸
               </div>
               <div
                 style={{ bottom: '24px', left: `${obsX}%` }}
@@ -1399,7 +1399,11 @@ export function SceneFlixV19Suite() {
             title="Social Apps (SceneGram, SnapFlix, TeleFlix, SceneTube)"
             className="flex items-center gap-1.5 px-2.5 h-11 rounded-2xl sf-glass-card text-white active:scale-90 transition"
           >
-            <Users className="w-5 h-5 text-red-400" />
+            <span className="w-6 h-6 rounded-lg bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 flex items-center justify-center shadow-[0_0_12px_rgba(236,72,153,0.7)]">
+              <span className="w-3.5 h-3.5 rounded border-2 border-white flex items-center justify-center">
+                <span className="w-1.5 h-1.5 rounded-full bg-white" />
+              </span>
+            </span>
             {userFlags.dock_labels && <span className="text-[10px] font-black">Social</span>}
           </button>
         )}

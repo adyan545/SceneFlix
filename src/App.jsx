@@ -1921,6 +1921,18 @@ export default function App() {
     window.addEventListener('sf-open-jarvis', openJarvis);
     return () => window.removeEventListener('sf-open-jarvis', openJarvis);
   }, [jarvisMessages.length]);
+
+  useEffect(() => {
+    if (!showJarvis) {
+      try { jarvisRecognitionRef.current?.stop?.(); } catch {}
+      setJarvisListening(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      try { startJarvisListening(); } catch {}
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [showJarvis]);
   const [searchQuery, setSearchQuery] = useState('');
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
   const [showCategorySearch, setShowCategorySearch] = useState(false);
@@ -2047,9 +2059,9 @@ export default function App() {
           id: 'poll-1',
           question: 'Agla 4K Scenepack kaunsa upload karein?',
           options: [
-            { id: 'o1', text: 'Solo Leveling S2 60FPS', votes: 24 },
-            { id: 'o2', text: 'Avengers: Doomsday Teaser 4K', votes: 31 },
-            { id: 'o3', text: 'Spider-Verse IMAX Raw', votes: 18 }
+            { id: 'o1', text: 'Solo Leveling S2 60FPS', votes: 0 },
+            { id: 'o2', text: 'Avengers: Doomsday Teaser 4K', votes: 0 },
+            { id: 'o3', text: 'Spider-Verse IMAX Raw', votes: 0 }
           ]
         }
       ]));
@@ -3034,6 +3046,8 @@ const playIntroAudio = () => {
     setNavPath(found.path);
     setCategorySearchQuery('');
     setShowCategorySearch(false);
+    setShowJarvis(false);
+    try { window.speechSynthesis?.cancel?.(); } catch {}
     if (found.path.length === 1) {
       const cat = vault.find((c) => c.id === found.path[0]);
       if (cat) trackCategoryOpen(cat);
@@ -3059,7 +3073,7 @@ const playIntroAudio = () => {
       if (!apiUrl) {
         const lowerPrompt = prompt.toLowerCase();
         const reply = /who (are|is) (the )?owner|about (the )?owner|owner of sceneflix/i.test(prompt)
-          ? 'SceneFlix was created by Adyaan Ahmad, known as @adyaan_aep. That is the verified public information I have.'
+          ? 'SceneFlix was created by Adyaan, known as @adyaan_aep. That is the verified public information I have.'
           : /what can you do|help|features/i.test(prompt)
             ? 'I can guide you around SceneFlix, find categories, folders and scenepacks, explain app features, and help with common questions. What would you like to know?'
             : /hello|hi|hey|namaste|good morning|good evening/i.test(lowerPrompt)
@@ -3078,7 +3092,7 @@ const playIntroAudio = () => {
         body: JSON.stringify({
           messages: nextMessages.slice(-16),
           appContext: {
-            appName: 'SceneFlix', owner: 'Adyaan Ahmad (@adyaan_aep)', currentUser: isOwner ? 'Owner' : (userAlias || 'Member'),
+            appName: 'SceneFlix', owner: 'Adyaan (@adyaan_aep)', currentUser: isOwner ? 'Owner' : (userAlias || 'Member'),
             currentCategory: currentContext.cat?.name || null, currentFolder: currentContext.fol?.name || null,
             currentSubfolder: currentContext.sub?.name || null,
             categories: (vault || []).map((cat) => ({ name: cat.name, folders: (cat.folders || []).map((folder) => folder.name) })),
@@ -3092,7 +3106,7 @@ const playIntroAudio = () => {
       const reply = data.reply || data.message || data.choices?.[0]?.message?.content || 'I could not prepare a response.';
       if (data.action?.type === 'navigate') {
         const target = jarvisFindDestination(data.action.target || '');
-        if (target) { setActiveTab('vault'); setNavPath(target.path); }
+        if (target) { setActiveTab('vault'); setNavPath(target.path); setShowJarvis(false); try { window.speechSynthesis?.cancel?.(); } catch {} }
       }
       setJarvisMessages((m) => [...m, { role: 'assistant', content: reply }]);
       jarvisSpeak(reply);
@@ -3667,11 +3681,12 @@ const playIntroAudio = () => {
             <button
               type="button"
               onClick={() => { setShowJarvis(true); if (jarvisMessages.length === 1) jarvisSpeak("Hello, I'm JARVIS. Welcome to SceneFlix."); }}
-              className="relative bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 p-2 rounded-xl"
+              className="relative bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 px-2.5 py-2 rounded-xl flex items-center gap-1 text-[10px] font-black"
               title="Talk to JARVIS"
               aria-label="Open JARVIS"
             >
               <Bot className="w-3.5 h-3.5" />
+              <span>Jarvis</span>
             </button>
             <button
               type="button"
@@ -3906,30 +3921,7 @@ const playIntroAudio = () => {
                   </form>
                 )}
 
-                <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-black text-white">Before / After CC Preview</span>
-                    <span className="font-mono text-[10px] text-cyan-400">{ccSliderPos}% Grade</span>
-                  </div>
-                  <div className="relative h-24 rounded-xl overflow-hidden border border-zinc-800 bg-gradient-to-r from-zinc-700 via-zinc-500 to-zinc-700">
-                    <div
-                      className="absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-900 via-red-700 to-amber-500 flex items-center pl-3 text-[10px] font-black text-white"
-                      style={{ width: `${ccSliderPos}%` }}
-                    >
-                      COLOR GRADED (CC)
-                    </div>
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-black text-black/80">RAW CLIP</span>
-                    <div className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_8px_#fff]" style={{ left: `${ccSliderPos}%` }} />
-                  </div>
-                  <input
-                    type="range"
-                    min="10"
-                    max="95"
-                    value={ccSliderPos}
-                    onChange={(e) => setCcSliderPos(Number(e.target.value))}
-                    className="w-full accent-cyan-400"
-                  />
-                </div>
+
 
                 {presetsList.map((pr) => (
                   <div key={pr.id} className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -4940,9 +4932,13 @@ const playIntroAudio = () => {
                                   <Pin className="w-3.5 h-3.5" />
                                 </button>
                                 <button
-                                  onClick={() => {
-                                    setCommunityPosts((prev) => prev.filter((p) => p.id !== post.id));
-                                    setHasUnsavedChanges(true);
+                                  onClick={async () => {
+                                    const nextPosts = communityPosts.filter((p) => p.id !== post.id);
+                                    setCommunityPosts(nextPosts);
+                                    try { localStorage.setItem('adyaan_comm_posts_v2', JSON.stringify(nextPosts)); } catch {}
+                                    try { await set(ref(db, 'sceneflix/posts'), nextPosts); } catch {}
+                                    setCopyToast('Post deleted for everyone!');
+                                    setTimeout(() => setCopyToast(''), 2000);
                                   }}
                                   className="p-1.5 rounded-lg bg-zinc-900 text-rose-400"
                                   title="Delete Post"
@@ -5441,6 +5437,9 @@ const playIntroAudio = () => {
                             r.id === req.id ? { ...r, likes: Math.max(0, (r.likes || 0) + (isLiked ? -1 : 1)) } : r
                           );
                           setRequests(updatedReqs);
+                          if (!isLiked) {
+                            setNotifications((prev) => [{ id: `rn-${Date.now()}`, text: `${isOwner ? 'adyaan_aep' : (userAlias || 'Editor')} liked request: ${req.title}`, time: 'Just now', unread: true }, ...prev]);
+                          }
                           try { await set(ref(db, 'sceneflix/requests'), updatedReqs); } catch {}
                         }}
                         className={`flex items-center gap-1.5 text-xs font-bold px-2.5 py-1.5 rounded-xl border transition ${
@@ -5504,6 +5503,7 @@ const playIntroAudio = () => {
                                   : r
                               );
                               setRequests(updatedReqs);
+                              setNotifications((prev) => [{ id: `rcn-${Date.now()}`, text: `${isOwner ? 'adyaan_aep' : (userAlias || 'Editor')} commented on request: ${req.title}`, time: 'Just now', unread: true }, ...prev]);
                               setReqCommentInputs((prev) => ({ ...prev, [req.id]: '' }));
                               try {
                                 localStorage.setItem('sceneflix_requests_v1', JSON.stringify(updatedReqs));
@@ -5653,7 +5653,6 @@ const playIntroAudio = () => {
                   { id: 'recs', label: '3. Smart Picks' },
                   { id: 'health', label: '4. Health Check' },
                   { id: 'collections', label: '5. Collections' },
-                  { id: 'versions', label: '6. Version History' },
                   { id: 'metadata', label: '7. AI Metadata' },
                   { id: 'ratings', label: '8. Ratings' },
                   { id: 'downloads', label: '9. Download Mgr' },
@@ -5964,25 +5963,6 @@ const playIntroAudio = () => {
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
-
-            {/* 6. SCENE PACK VERSION HISTORY */}
-            {advSubTab === 'versions' && (
-              <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-3">
-                <h3 className="text-sm font-black text-white flex items-center gap-1.5">
-                  <History className="w-4 h-4 text-cyan-400" /> Scene Pack Version History
-                </h3>
-                {allVaultClips.slice(0, 4).map((c) => (
-                  <div key={c.id} className="bg-black border border-zinc-800 p-3 rounded-xl space-y-1 text-xs">
-                    <div className="flex items-center justify-between">
-                      <strong className="text-white">{c.title}</strong>
-                      <span className="text-[10px] font-mono text-emerald-400">v2.0 Latest</span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400">• v2.0: Upgraded bitrate to 4K Blu-Ray lossless + 60FPS Twixtor optical flow</p>
-                    <p className="text-[11px] text-zinc-500">• v1.0: Initial release in SceneFlix Vault</p>
-                  </div>
-                ))}
               </div>
             )}
 
