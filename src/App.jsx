@@ -1625,7 +1625,7 @@ function CrudFormModal({ modal, onClose, onSave }) {
 // MAIN SCENEFLIX APPLICATION
 // ============================================================================
 const InstaIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="3" width="18" height="18" rx="5" stroke="#ec4899" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r="1" fill="currentColor" /></svg>
+  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"><path d="M12 3C6.500 3 3 6.600 3 11c0 2.200 1 4.200 2.600 5.600L5 21l4.400-2.300c.800.200 1.700.300 2.600.300 5.500 0 9-3.600 9-8S17.500 3 12 3z" /><path fill="#ec4899" stroke="none" d="M12 15l-3.400-3.300a2.100 2.100 0 013-3l.4.400.4-.4a2.100 2.100 0 013 3z" /></svg>
 );
 
 export default function App() {

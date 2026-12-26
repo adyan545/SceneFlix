@@ -29,6 +29,7 @@ export default function HeroSwing({ onBack }) {
       }
       const sky = x.createLinearGradient(0, 0, 0, 500); sky.addColorStop(0, '#0b1026'); sky.addColorStop(1, '#7c2d5e');
       x.fillStyle = sky; x.fillRect(0, 0, 360, 500); dot(290, 80, 34, '#fde68a');
+      x.font = '900 38px sans-serif'; x.fillStyle = '#ffffffaa'; x.textAlign = 'center'; x.fillText('SceneFlix', 160, 150); x.textAlign = 'left';
       [[0.25, '#1e1b4b', 70], [0.6, '#09090b', 100]].forEach(([p, col, w]) => {
         for (let i = -1; i < 7; i++) {
           const n = Math.floor((dist * p) / w) + i, h = 90 + ((n * 73 + 997) % 170) * (p + 0.4), bx = n * w - dist * p;

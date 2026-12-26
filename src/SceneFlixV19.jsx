@@ -1,3 +1,4 @@
+import HeroArena, { HEROES } from './HeroArena';
 import HeroSwing from './HeroSwing';
 import React, { useState, useEffect, useRef } from 'react';
 import { checkOwnerPassword, checkAdminPassword } from './secure.js';
@@ -714,7 +715,7 @@ function MiniGameRunner({ game, logoSrc, onBack }) {
 
 export function GameModeModal({ open, onClose, logoSrc }) {
   const [selected, setSelected] = useState(null);
-  const [gameTab, setGameTab] = useState('classic');
+  const [gameTab, setGameTab] = useState('original');
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[90] bg-black/90 backdrop-blur-xl flex items-center justify-center p-4">
@@ -724,7 +725,7 @@ export function GameModeModal({ open, onClose, logoSrc }) {
             <img src={logoSrc} alt="" className="w-8 h-8 rounded-xl border border-white/20" />
             <div>
               <h2 className="text-sm font-black text-white">SceneFlix Game Mode</h2>
-              <p className="text-[10px] text-red-400 font-bold">10 Classic + 10 Marvel Games • @adyaan_aep</p>
+              <p className="text-[10px] text-red-400 font-bold">Hero Games • @adyaan_aep</p>
             </div>
           </div>
           <button type="button" onClick={() => { setSelected(null); onClose(); }} className="p-2 rounded-xl bg-white/10 text-white">
@@ -734,15 +735,26 @@ export function GameModeModal({ open, onClose, logoSrc }) {
 
         {!selected && (
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setGameTab('classic')} className={`py-2 rounded-xl text-xs font-black border ${gameTab === 'classic' ? 'bg-red-600 text-white border-red-400' : 'bg-zinc-950 text-zinc-400 border-white/10'}`}>10 Games</button>
-            <button type="button" onClick={() => setGameTab('marvel')} className={`py-2 rounded-xl text-xs font-black border ${gameTab === 'marvel' ? 'bg-amber-500 text-black border-amber-300' : 'bg-zinc-950 text-zinc-400 border-white/10'}`}>Marvel Games (10)</button>
+            {[['original', 'Original Heroes'], ['marvel', 'Marvel Games']].map(([k, label]) => (
+              <button key={k} type="button" onClick={() => setGameTab(k)} className={`py-2 rounded-xl text-xs font-black border ${gameTab === k ? 'bg-red-600 text-white border-red-400' : 'bg-zinc-900 text-zinc-300 border-white/10'}`}>{label}</button>
+            ))}
+          </div>
+        )}
+        {!selected && gameTab === 'original' && (
+          <div className="grid grid-cols-2 gap-2">
+            {HEROES.map((h) => (
+              <button key={h.id} type="button" onClick={() => setSelected({ id: h.id, hero: h })} style={{ background: `linear-gradient(135deg, ${h.c}, #09090b)` }} className="text-left p-3 rounded-2xl border border-white/20">
+                <p className="text-sm font-black text-white">{h.name}</p>
+                <p className="text-[10px] text-white/70">{h.tip} ▶</p>
+              </button>
+            ))}
           </div>
         )}
         {selected ? (
-          ['web-runner', 'web-shooter'].includes(MARVEL_GAME_MAP[selected.id] || selected.id) ? <HeroSwing onBack={() => setSelected(null)} /> : <MiniGameRunner game={{ ...selected, id: MARVEL_GAME_MAP[selected.id] || selected.id }} logoSrc={logoSrc} onBack={() => setSelected(null)} />
+          selected.hero ? <HeroArena hero={selected.hero} onBack={() => setSelected(null)} /> : ['web-runner', 'web-shooter'].includes(MARVEL_GAME_MAP[selected.id] || selected.id) ? <HeroSwing onBack={() => setSelected(null)} /> : <MiniGameRunner game={{ ...selected, id: MARVEL_GAME_MAP[selected.id] || selected.id }} logoSrc={logoSrc} onBack={() => setSelected(null)} />
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
-            {(gameTab === 'marvel' ? MARVEL_GAMES_LIST : GAMES_LIST).map((g, idx) => (
+            {(gameTab === 'marvel' ? MARVEL_GAMES_LIST : []).map((g, idx) => (
               <button
                 key={g.id}
                 type="button"
@@ -802,6 +814,7 @@ export function SocialAppsModal({ open, onClose }) {
   const [app, setApp] = useState('scenegram');
   const [savedOnly, setSavedOnly] = useState(false);
   const [feedQuery, setFeedQuery] = useState('');
+  const [trending, setTrending] = useState(false);
   const [igView, setIgView] = useState('feed'); // feed | explore | profile
   const [posts, setPosts] = useState(() => readJSON('sf_social_posts', [
     { id: 1, user: 'adyaan_aep', text: 'New 4K IMAX Spider-Man scenepack live on SceneFlix! Drop a heart if you want more.', app: 'scenegram', likes: 124, liked: false, saved: false, comments: ['Fire pack bro!'] },
@@ -898,7 +911,7 @@ export function SocialAppsModal({ open, onClose }) {
     setCommentDrafts((d) => ({ ...d, [id]: '' }));
   };
 
-  const activePosts = posts.filter((p) => p.app === app && (!savedOnly || p.saved) && `${p.user} ${p.text}`.toLowerCase().includes(feedQuery.toLowerCase()));
+  const activePosts = posts.filter((p) => p.app === app && (!savedOnly || p.saved) && `${p.user} ${p.text}`.toLowerCase().includes(feedQuery.toLowerCase())).sort((a, b) => (trending ? b.likes - a.likes : 0));
 
   return (
     <div className="fixed inset-0 z-[90] bg-black/94 backdrop-blur-xl flex items-center justify-center p-3">
@@ -1007,6 +1020,11 @@ export function SocialAppsModal({ open, onClose }) {
         <div className="flex gap-2">
           <input value={feedQuery} onChange={(e) => setFeedQuery(e.target.value)} placeholder="Search posts or creators" className="flex-1 bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white" />
           <button type="button" onClick={() => setSavedOnly(!savedOnly)} className={`px-3 rounded-xl text-xs font-bold ${savedOnly ? 'bg-pink-600 text-white' : 'bg-white/10 text-zinc-300'}`}>Saved</button>
+        </div>
+
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setTrending(!trending)} className={`px-3 py-1.5 rounded-xl text-xs font-bold ${trending ? 'bg-pink-600 text-white' : 'bg-white/10 text-zinc-300'}`}>🔥 Trending</button>
+          <button type="button" onClick={() => { const t = activePosts[0] ? `${activePosts[0].user}: ${activePosts[0].text}` : 'SceneFlix'; if (navigator.share) navigator.share({ text: t }).catch(() => {}); else navigator.clipboard?.writeText(t); }} className="px-3 py-1.5 rounded-xl text-xs font-bold bg-white/10 text-zinc-300">Share top post</button>
         </div>
 
         {/* Profile View */}
@@ -1408,10 +1426,8 @@ export function SceneFlixV19Suite() {
             title="Social Apps (SceneGram, SnapFlix, TeleFlix, SceneTube)"
             className="flex items-center gap-1.5 px-2.5 h-11 rounded-2xl sf-glass-card text-white active:scale-90 transition"
           >
-            <span className="w-6 h-6 rounded-lg bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 flex items-center justify-center shadow-[0_0_12px_rgba(236,72,153,0.7)]">
-              <span className="w-3.5 h-3.5 rounded border-2 border-white flex items-center justify-center">
-                <span className="w-1.5 h-1.5 rounded-full bg-white" />
-              </span>
+            <span className="w-7 h-7 rounded-full bg-gradient-to-tr from-amber-400 via-pink-500 to-violet-600 flex items-center justify-center shadow-[0_0_14px_rgba(236,72,153,0.8)]">
+              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="white"><path d="M12 3C6.5 3 3 6.600 3 11c0 2.200 1 4.200 2.600 5.600L5 21l4.400-2.300c.800.200 1.700.300 2.600.300 5.500 0 9-3.600 9-8S17.500 3 12 3z" /><path fill="#db2777" d="M12 15l-3.400-3.300a2.100 2.100 0 013-3l.4.400.4-.4a2.100 2.100 0 013 3z" /></svg>
             </span>
             {userFlags.dock_labels && <span className="text-[10px] font-black">Social</span>}
           </button>
