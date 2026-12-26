@@ -1,3 +1,4 @@
+import HeroSwing from './HeroSwing';
 import React, { useState, useEffect, useRef } from 'react';
 import { checkOwnerPassword, checkAdminPassword } from './secure.js';
 import {
@@ -738,7 +739,7 @@ export function GameModeModal({ open, onClose, logoSrc }) {
           </div>
         )}
         {selected ? (
-          <MiniGameRunner game={{ ...selected, id: MARVEL_GAME_MAP[selected.id] || selected.id }} logoSrc={logoSrc} onBack={() => setSelected(null)} />
+          ['web-runner', 'web-shooter'].includes(MARVEL_GAME_MAP[selected.id] || selected.id) ? <HeroSwing onBack={() => setSelected(null)} /> : <MiniGameRunner game={{ ...selected, id: MARVEL_GAME_MAP[selected.id] || selected.id }} logoSrc={logoSrc} onBack={() => setSelected(null)} />
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
             {(gameTab === 'marvel' ? MARVEL_GAMES_LIST : GAMES_LIST).map((g, idx) => (
@@ -799,6 +800,8 @@ function SocialLogoSvg({ id }) {
 
 export function SocialAppsModal({ open, onClose }) {
   const [app, setApp] = useState('scenegram');
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [feedQuery, setFeedQuery] = useState('');
   const [igView, setIgView] = useState('feed'); // feed | explore | profile
   const [posts, setPosts] = useState(() => readJSON('sf_social_posts', [
     { id: 1, user: 'adyaan_aep', text: 'New 4K IMAX Spider-Man scenepack live on SceneFlix! Drop a heart if you want more.', app: 'scenegram', likes: 124, liked: false, saved: false, comments: ['Fire pack bro!'] },
@@ -895,7 +898,7 @@ export function SocialAppsModal({ open, onClose }) {
     setCommentDrafts((d) => ({ ...d, [id]: '' }));
   };
 
-  const activePosts = posts.filter((p) => p.app === app);
+  const activePosts = posts.filter((p) => p.app === app && (!savedOnly || p.saved) && `${p.user} ${p.text}`.toLowerCase().includes(feedQuery.toLowerCase()));
 
   return (
     <div className="fixed inset-0 z-[90] bg-black/94 backdrop-blur-xl flex items-center justify-center p-3">
@@ -1001,6 +1004,11 @@ export function SocialAppsModal({ open, onClose }) {
           </div>
         </div>
 
+        <div className="flex gap-2">
+          <input value={feedQuery} onChange={(e) => setFeedQuery(e.target.value)} placeholder="Search posts or creators" className="flex-1 bg-black border border-white/15 rounded-xl px-2.5 py-1.5 text-xs text-white" />
+          <button type="button" onClick={() => setSavedOnly(!savedOnly)} className={`px-3 rounded-xl text-xs font-bold ${savedOnly ? 'bg-pink-600 text-white' : 'bg-white/10 text-zinc-300'}`}>Saved</button>
+        </div>
+
         {/* Profile View */}
         {app === 'scenegram' && igView === 'profile' ? (
           <div className="bg-zinc-950 border border-white/10 rounded-2xl p-4 space-y-3 text-center">
@@ -1030,6 +1038,7 @@ export function SocialAppsModal({ open, onClose }) {
               activePosts.map((p) => (
                 <div
                   key={p.id}
+                  onDoubleClick={() => !p.liked && toggleLike(p.id)}
                   className={`rounded-2xl border overflow-hidden ${
                     app === 'teleflix'
                       ? 'bg-sky-950/35 border-sky-500/30'

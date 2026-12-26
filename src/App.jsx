@@ -1625,7 +1625,7 @@ function CrudFormModal({ modal, onClose, onSave }) {
 // MAIN SCENEFLIX APPLICATION
 // ============================================================================
 const InstaIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r="1" fill="currentColor" /></svg>
+  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.2"><rect x="3" y="3" width="18" height="18" rx="5" stroke="#ec4899" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r="1" fill="currentColor" /></svg>
 );
 
 export default function App() {
@@ -2061,7 +2061,7 @@ export default function App() {
       return JSON.parse(localStorage.getItem('sf_weekly_polls_v1') || JSON.stringify([
         {
           id: 'poll-1',
-          question: 'Agla 4K Scenepack kaunsa upload karein?',
+          question: 'Which 4K scenepack should we upload next?',
           options: [
             { id: 'o1', text: 'Solo Leveling S2 60FPS', votes: 0 },
             { id: 'o2', text: 'Avengers: Doomsday Teaser 4K', votes: 0 },
@@ -2209,7 +2209,7 @@ export default function App() {
     const b = onValue(ref(db, 'sceneflix/deletedPosts'), (s) => setDeletedPosts((p) => ({ ...p, ...(s.val() || {}) })));
     return () => { a(); b(); };
   }, []);
-  const livePolls = weeklyPolls.map((pl) => ({ ...pl, options: (pl.options || []).map((o) => ({ ...o, votes: Object.values(pollVotes[pl.id] || {}).filter((v) => v === o.id).length })) }));
+  const livePolls = weeklyPolls.map((pl) => ({ ...pl, question: String(pl.question || '').replace('Agla 4K Scenepack kaunsa upload karein?', 'Which 4K scenepack should we upload next?'), options: (pl.options || []).map((o) => ({ ...o, votes: Object.values(pollVotes[pl.id] || {}).filter((v) => v === o.id).length })) }));
   useEffect(() => {
     const name = navPath[navPath.length - 1]?.name;
     if (!name || !analyticsAuthUid) return;
@@ -2229,8 +2229,8 @@ export default function App() {
       const likes = r.likes || 0;
       const comments = (r.comments || []).filter((c) => c.author !== me).length;
       const old = seen[r.id] || { likes: 0, comments: 0 };
-      if (likes > old.likes) fresh.push({ id: `l-${r.id}-${likes}`, text: `Aapki request "${r.title}" par naya like`, time: 'Just now', unread: true });
-      if (comments > old.comments) fresh.push({ id: `c-${r.id}-${comments}`, text: `Aapki request "${r.title}" par naya comment`, time: 'Just now', unread: true });
+      if (likes > old.likes) fresh.push({ id: `l-${r.id}-${likes}`, text: `New like on your request "${r.title}"`, time: 'Just now', unread: true });
+      if (comments > old.comments) fresh.push({ id: `c-${r.id}-${comments}`, text: `New comment on your request "${r.title}"`, time: 'Just now', unread: true });
       seen[r.id] = { likes, comments };
     });
     try { localStorage.setItem('sf_req_seen', JSON.stringify(seen)); } catch {}
@@ -2382,7 +2382,7 @@ export default function App() {
   const handleVotePoll = async (pollId, optId) => {
     if (!analyticsAuthUid || pollVotes[pollId]?.[analyticsAuthUid]) return;
     try { await set(ref(db, `sceneflix/pollVotes/${pollId}/${analyticsAuthUid}`), optId); }
-    catch { setCopyToast('Vote save nahi hua'); setTimeout(() => setCopyToast(''), 2000); }
+    catch { setCopyToast('Vote was not saved'); setTimeout(() => setCopyToast(''), 2000); }
     return;
     const nextVoted = { ...votedPollMap, [pollId]: optId };
     setVotedPollMap(nextVoted);
@@ -5360,14 +5360,14 @@ const playIntroAudio = () => {
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2"><div className="flex items-center justify-between"><h4 className="text-xs font-black text-white">All Tracked Users</h4><span className="text-[10px] text-zinc-500">{rankedUsers.length} installations</span></div><div className="overflow-x-auto"><table className="w-full text-left text-[10px]"><thead className="text-zinc-500 uppercase"><tr><th className="py-2 pr-2">User</th><th className="py-2 pr-2">Device</th><th className="py-2 pr-2">Minutes</th><th className="py-2 pr-2">Downloads</th><th className="py-2">Last Seen</th></tr></thead><tbody className="divide-y divide-zinc-900">{rankedUsers.map(u=><tr key={u.id}><td className="py-2 pr-2"><b className="text-white">{u.name}</b><div className="text-zinc-500">{u.handle}</div></td><td className="py-2 pr-2 text-zinc-300">{u.device}</td><td className="py-2 pr-2 text-zinc-300">{u.minutes}</td><td className="py-2 pr-2 text-zinc-300">{u.downloads}</td><td className="py-2 text-zinc-400">{u.lastSeen ? new Date(u.lastSeen).toLocaleString() : '—'}</td></tr>)}</tbody></table></div></div>
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 text-[11px] text-zinc-400">
                   <h4 className="text-xs font-black text-white">Live User Activity</h4>
-                  <p className="break-all">Aapka Firebase UID: {analyticsAuthUid || 'Sign-in fail: Anonymous Auth enable karein'}</p>
-                  <p>Popular packs: {Object.entries(Object.values(analyticsUsers).reduce((m, u) => { Object.entries(u.packViews || {}).forEach(([n, c]) => { m[n] = (m[n] || 0) + c; }); return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, c]) => `${n} (${c})`).join(', ') || 'abhi data nahi'}</p>
+                  <p className="break-all">Your Firebase UID: {analyticsAuthUid || 'Sign-in failed: enable Anonymous Auth'}</p>
+                  <p>Popular packs: {Object.entries(Object.values(analyticsUsers).reduce((m, u) => { Object.entries(u.packViews || {}).forEach(([n, c]) => { m[n] = (m[n] || 0) + c; }); return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, c]) => `${n} (${c})`).join(', ') || 'no data yet'}</p>
                   {Object.values(analyticsUsers).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0)).map((u) => (
                     <details key={u.installId || u.profileId} className="border-t border-zinc-800 pt-2">
                       <summary className="text-white font-bold">{Date.now() - (u.lastSeen || 0) < 120000 ? '🟢' : '⚪'} {u.name} · {u.minutes || 0} min · {u.downloads || 0} downloads</summary>
                       <p>Last active: {u.lastSeen ? new Date(u.lastSeen).toLocaleString() : 'never'}</p>
                       <p>Time (section wise): {Object.entries(u.tabMinutes || {}).map(([n, m]) => `${n} ${m}m`).join(', ') || '-'}</p>
-                      <p>Packs khole: {Object.entries(u.packViews || {}).map(([n, c]) => `${n} ×${c}`).join(', ') || '-'}</p>
+                      <p>Packs opened: {Object.entries(u.packViews || {}).map(([n, c]) => `${n} ×${c}`).join(', ') || '-'}</p>
                       <p>Downloads: {(u.downloadLog || []).join(', ') || '-'}</p>
                     </details>
                   ))}
@@ -5918,7 +5918,7 @@ const playIntroAudio = () => {
                           .map((c) => ({ c, n: words.filter((w) => `${c.title} ${c.folName} ${c.catName}`.toLowerCase().includes(w)).length }))
                           .filter((x) => x.n).sort((x, y) => y.n - x.n).map((x) => x.c);
                         setSceneFinderResults(matches.slice(0, 10));
-                        if (!matches.length) { setCopyToast('Is naam ka koi pack vault mein nahi mila'); setTimeout(() => setCopyToast(''), 2500); }
+                        if (!matches.length) { setCopyToast('No pack with that name was found in the vault'); setTimeout(() => setCopyToast(''), 2500); }
                       }}
                       className="w-full bg-red-600 text-white font-black text-xs py-2.5 rounded-xl"
                     >
