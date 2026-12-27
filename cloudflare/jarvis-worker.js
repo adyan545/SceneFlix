@@ -43,7 +43,6 @@ export default {
       const body = {
         systemInstruction: { parts: [{ text: systemInstruction }] },
         contents: contents.length ? contents : [{ role: 'user', parts: [{ text: 'Hello, JARVIS.' }] }],
-        tools: [{ google_search: {} }],
         generationConfig: { temperature: 0.75, maxOutputTokens: 2048 },
       };
 
@@ -70,7 +69,7 @@ export default {
       // Retry without Google Search if the search tool is rejected or over quota.
       if (!upstream.ok) {
         delete body.tools;
-        upstream = await ask(url.replace(encodeURIComponent(env.GEMINI_MODEL || 'gemini-3.5-flash-lite'), 'gemini-3.8-flash'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(body) });
+        upstream = await ask(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(body) });
       }
 
       // Gemini failed: answer with ChatGPT if a key is configured.
