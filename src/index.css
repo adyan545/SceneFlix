@@ -758,3 +758,54 @@ main[data-ui="3"] .sf-cats h3{font-size:14px;font-weight:700}
 .oc-arrow{width:28px;height:28px;border-radius:99px;border:1px solid #ffffff33;background:#ffffff14;display:grid;place-items:center;color:#fff;flex-shrink:0}
 nav[data-ui="3"]{margin:0 8px 8px;border-radius:28px;border:1px solid #ff6b7f88!important;background:linear-gradient(100deg,#2a0812,#070a14 45%,#0a1838)!important;box-shadow:0 0 20px #ff2d5555,0 0 24px #2563eb55}
 nav[data-ui="3"] button[aria-current]{color:#f0142f!important;box-shadow:inset 0 -3px 0 #f0142f!important}
+
+/* Ocean Depth v3: image assets and reference proportions */
+html[data-sfui="3"] body{background:#020308 no-repeat top right/auto 300px;background-image:linear-gradient(180deg,#02030866,#020308 260px),url(./../public/ocean/bg.webp)}
+html[data-sfui="3"] header>div:first-child{padding:8px 10px;gap:6px}
+html[data-sfui="3"] header>div:first-child>button{border:0!important;background:none!important;box-shadow:none;border-radius:0!important;gap:8px;flex-shrink:0}
+html[data-sfui="3"] header>div:first-child>div{gap:4px}
+html[data-sfui="3"] header>div:first-child>div>*{padding:7px!important;font-size:10px}
+html[data-sfui="3"] header>div:first-child>div span:not(.absolute){display:none}
+html[data-sfui="3"] header p{white-space:nowrap}
+html[data-sfui="3"] [data-sf-logo-target]{width:38px;height:38px;background:url(./../public/ocean/logo.webp) center/contain no-repeat;mix-blend-mode:screen}
+html[data-sfui="3"] [data-sf-logo-target]>*{visibility:hidden}
+html[data-sfui="3"] .sf-drop{padding-block:6px}
+html[data-sfui="3"] .sf-tabs button{min-height:34px;font-size:12px}
+main[data-ui="3"] .sf-search input{min-height:36px;height:36px;font-size:11px}
+main[data-ui="3"] .sf-chips{gap:5px;scrollbar-width:none;background:none}
+main[data-ui="3"] .sf-chips::-webkit-scrollbar{display:none}
+main[data-ui="3"] .sf-chips button{min-height:28px;height:28px;padding:0 10px;font-size:10px}
+main[data-ui="3"] .sf-chips select{font-size:10px}
+.oc-hero{min-height:0;aspect-ratio:2.6/1;padding:0 14px;gap:12px;border-radius:14px;border-width:1px;background:#070a17}
+.oc-art{width:100%;left:0;mask-image:none;object-position:right}
+.oc-logo{width:19%;max-width:120px;mix-blend-mode:screen;filter:none}
+.oc-copy span{font-size:8px;padding:2px 8px}
+.oc-copy h2{font-size:clamp(15px,5vw,38px)!important;margin:4px 0;line-height:1!important}
+.oc-copy h2 em{font-size:1.35em}
+.oc-copy p{font-size:9px;border-left-width:2px;padding-left:6px}
+.oc-hero i{width:60px;height:8px}
+main[data-ui="3"] .sf-cathead{font-size:15px}
+main[data-ui="3"] .sf-cats{gap:8px 9px}
+main[data-ui="3"] .sf-cats>div{min-height:0;height:48px;padding:0 7px!important;border-radius:12px!important;border-width:1px!important;overflow:hidden}
+main[data-ui="3"] .sf-cats>div>div:first-of-type{gap:8px}
+main[data-ui="3"] .sf-cats h3{font-size:11px;line-height:1.15}
+.oc-icon{width:36px;height:36px;object-fit:contain;mix-blend-mode:screen;filter:none}
+.oc-arrow{width:18px;height:18px;font-size:11px}
+nav[data-ui="3"]{border-radius:18px;margin:0 6px 6px}
+nav[data-ui="3"]>div{padding-block:2px}
+nav[data-ui="3"] button{font-size:9px!important}
+html[data-sfui="3"] .sf-dock{right:6px;bottom:72px;gap:5px}
+html[data-sfui="3"] .sf-dock button{width:34px;height:34px;padding:0!important;border-radius:999px!important;justify-content:center;overflow:hidden}
+html[data-sfui="3"] .sf-dock button>span:not(:first-child){display:none}
+main[data-ui="3"] .sf-cats>div{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important}
+main[data-ui="3"] .sf-cats svg.lucide-chevron-right,main[data-ui="3"] .sf-cathead+p{display:none}
+main[data-ui="3"] .sf-cats h3{text-align:left}
+main[data-ui="3"] .sf-chips{gap:4px}
+main[data-ui="3"] .sf-chips :is(button,select){padding-inline:8px!important;font-size:9.5px!important}
+main[data-ui="3"] .sf-cathead~*,main[data-ui="3"] button{white-space:nowrap}
+nav[data-ui="3"] button span{font-size:8.5px!important;letter-spacing:0!important}
+html[data-sfui="3"] header>div:first-child>div>*{padding:6px!important}
+html[data-sfui="3"] header .text-lg{font-size:16px}
+main[data-ui="3"] .sf-chips{gap:3px}
+main[data-ui="3"] .sf-chips :is(button,select){padding-inline:6px!important}
+html[data-sfui="3"] header{background:linear-gradient(#02030855,#020308cc),url(./../public/ocean/bg.webp) top right/cover!important}

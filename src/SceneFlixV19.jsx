@@ -1407,7 +1407,7 @@ export function SceneFlixV19Suite() {
       )}
 
       {/* Floating Dock Controls */}
-      <div className="fixed bottom-20 right-3 z-50 flex flex-col items-end gap-2">
+      <div className="sf-dock fixed bottom-20 right-3 z-50 flex flex-col items-end gap-2">
         {!ownerFlags.game_switch && (
           <button
             type="button"

@@ -4179,7 +4179,7 @@ const playIntroAudio = () => {
 
                 {navPath.length === 0 && (
                   <div className="space-y-3">
-                    {ui.id === 3 ? <OceanHero sub={homeTexts.heroSub} /> : ui.id ? <UiHero ui={ui} customTitle={homeTexts.heroTitle} customSub={homeTexts.heroSub} onMore={() => setActiveTab('advanced')} onPlay={() => { const firstCat = vault[0]; if (firstCat) setNavPath([firstCat.id]); }} isOwner={isOwner} saveGlobalAsset={(kind, id2, value) => cloudWrite(`sceneflix/globalUi/${kind}/${id2}`, value)} /> : (
+                    {ui.id === 3 ? <OceanHero /> : ui.id ? <UiHero ui={ui} customTitle={homeTexts.heroTitle} customSub={homeTexts.heroSub} onMore={() => setActiveTab('advanced')} onPlay={() => { const firstCat = vault[0]; if (firstCat) setNavPath([firstCat.id]); }} isOwner={isOwner} saveGlobalAsset={(kind, id2, value) => cloudWrite(`sceneflix/globalUi/${kind}/${id2}`, value)} /> : (
                     <div
                       className="sf-screenshot-hero relative overflow-hidden rounded-3xl border border-red-500/45 p-5 sm:p-7 min-h-[175px] flex items-center justify-between gap-4"
                       style={{
@@ -4234,7 +4234,7 @@ const playIntroAudio = () => {
                     )}
                     <div className="flex items-center justify-between">
                       <div>
-                        <h2 className="sf-cathead text-base font-black text-white">{homeTexts.catHeading}</h2>
+                        <h2 className="sf-cathead text-base font-black text-white">{ui.id === 3 ? 'Categories' : homeTexts.catHeading}</h2>
                         <p className="text-[11px] text-zinc-400">{homeTexts.catSub}</p>
                       </div>
                       <div className="flex items-center gap-1.5">
