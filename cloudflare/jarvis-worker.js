@@ -14,6 +14,16 @@ export default {
   async fetch(request, env) {
     if (env.ASSETS && new URL(request.url).pathname !== '/api/jarvis') return env.ASSETS.fetch(request);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    if (request.method === 'GET') {
+      if (!env.GEMINI_API_KEY) return json({ worker: 'ok', secret: 'GEMINI_API_KEY missing' });
+      const model = env.GEMINI_MODEL || 'gemini-3.8-flash';
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Say OK' }] }] }),
+      });
+      const d = await r.json().catch(() => ({}));
+      return json({ worker: 'ok', model, geminiStatus: r.status, error: d?.error?.message || null });
+    }
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     if (!env.GEMINI_API_KEY) return json({ error: 'JARVIS is not configured yet.' }, 503);
 
@@ -46,6 +56,12 @@ export default {
         });
         if (![429, 503].includes(upstream.status) || attempt === 1) break;
         await sleep(700 * (attempt + 1));
+      }
+
+      // Retry without Google Search if the search tool is rejected or over quota.
+      if (!upstream.ok) {
+        delete body.tools;
+        upstream = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(body) });
       }
 
       const data = await upstream.json();
