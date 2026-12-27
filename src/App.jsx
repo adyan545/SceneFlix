@@ -14,6 +14,7 @@ import {
   Home, Bot, Mic
 } from 'lucide-react';
 import { UIS, UiHero, UiSettings, EditIdea, CharArt, FxBurst } from './uiPacks.jsx';
+import { OceanHero, OceanIcon, OCEAN_NAV, oceanKind } from './OceanUI.jsx';
 import { SceneFlixV19Suite } from './SceneFlixV19.jsx';
 import EntranceManager, { ENTRANCES, normalizeEntranceId } from './EntranceManager.jsx';
 import { checkOwnerPassword } from './secure.js';
@@ -4178,7 +4179,7 @@ const playIntroAudio = () => {
 
                 {navPath.length === 0 && (
                   <div className="space-y-3">
-                    {ui.id ? <UiHero ui={ui} customTitle={homeTexts.heroTitle} customSub={homeTexts.heroSub} onMore={() => setActiveTab('advanced')} onPlay={() => { const firstCat = vault[0]; if (firstCat) setNavPath([firstCat.id]); }} isOwner={isOwner} saveGlobalAsset={(kind, id2, value) => cloudWrite(`sceneflix/globalUi/${kind}/${id2}`, value)} /> : (
+                    {ui.id === 3 ? <OceanHero sub={homeTexts.heroSub} /> : ui.id ? <UiHero ui={ui} customTitle={homeTexts.heroTitle} customSub={homeTexts.heroSub} onMore={() => setActiveTab('advanced')} onPlay={() => { const firstCat = vault[0]; if (firstCat) setNavPath([firstCat.id]); }} isOwner={isOwner} saveGlobalAsset={(kind, id2, value) => cloudWrite(`sceneflix/globalUi/${kind}/${id2}`, value)} /> : (
                     <div
                       className="sf-screenshot-hero relative overflow-hidden rounded-3xl border border-red-500/45 p-5 sm:p-7 min-h-[175px] flex items-center justify-between gap-4"
                       style={{
@@ -4333,6 +4334,7 @@ const playIntroAudio = () => {
                         <div
                           key={cat.id}
                           data-ui1art={ui1ArtKey(cat.name)}
+                          data-oc={oceanKind(cat.name)}
                           onClick={(e) => {
                             const rect = e.currentTarget.getBoundingClientRect();
                             spawnBrandFloat(rect.left + rect.width / 2, rect.top + 12);
@@ -4342,7 +4344,7 @@ const playIntroAudio = () => {
                         >
                           {ui.id ? <CharArt ch={ui.ch} className="sf-cardart" /> : null}
                           <div className="flex items-center gap-3.5 min-w-0">
-                            <CategoryLogoBadge cat={cat} />
+                            {ui.id === 3 ? <OceanIcon name={cat.name} /> : <CategoryLogoBadge cat={cat} />}
                             <div className="min-w-0">
                               <span
                                 className="text-[10px] font-mono font-bold uppercase"
@@ -4356,6 +4358,7 @@ const playIntroAudio = () => {
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
+                            {ui.id === 3 && <span className="oc-arrow">→</span>}
                             {isOwner && (
                               <>
                                 <button
@@ -6355,9 +6358,9 @@ const playIntroAudio = () => {
             { id: 'advanced', label: 'ADVANCED', icon: Sparkles },
             { id: 'community', label: 'COMMUNITY', icon: Users },
             { id: 'requests', label: 'REQUESTS', icon: Flame },
-            { id: 'connect', label: 'SOCIAL', icon: InstaIcon }
+            { id: 'connect', label: ui.id === 3 ? 'CONNECT' : 'SOCIAL', icon: InstaIcon }
           ].map((tab) => {
-            const Icon = tab.icon;
+            const Icon = ui.id === 3 ? OCEAN_NAV[tab.id] : tab.icon;
             const active = activeTab === tab.id;
             return (
               <button
