@@ -13,7 +13,8 @@ import {
   History, Wand2, Compass, ShieldAlert, AlertTriangle, Grid, List, Sun, Moon, User, CalendarDays,
   Home, Bot, Mic
 } from 'lucide-react';
-import { UIS, UiHero, UiSettings, EditIdea, CharArt, FxBurst } from './uiPacks.jsx';
+import { APP_UPDATES } from './appUpdates.js';
+import { UIS, HIDDEN_UIS, UiHero, UiSettings, EditIdea, CharArt, FxBurst } from './uiPacks.jsx';
 import { OceanHero, OceanIcon, OCEAN_NAV, oceanKind } from './OceanUI.jsx';
 import { SceneFlixV19Suite } from './SceneFlixV19.jsx';
 import EntranceManager, { ENTRANCES, normalizeEntranceId } from './EntranceManager.jsx';
@@ -1631,11 +1632,13 @@ const InstaIcon = ({ className }) => (
 
 export default function App() {
   const load = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
-  const [uiId, setUiId] = useState(() => {
+  const [rawUiId, setUiId] = useState(() => {
     // user's own pick wins; otherwise follow the owner's global UI
     const own = load('sf_user_ui_id');
     return own !== '' ? Number(own) || 0 : Number(load('sf_ui_v1')) || 0;
   });
+  // Removed themes fall back to Original, including ones saved on a device or set globally.
+  const uiId = HIDDEN_UIS.includes(Number(rawUiId)) ? 0 : rawUiId;
   const [shieldEnabled, setShieldEnabled] = useState(() => {
     try { return localStorage.getItem('sf_shield_on') !== '0'; } catch { return true; }
   });
@@ -1812,11 +1815,21 @@ export default function App() {
   const [accentHex, setAccentHex] = useState('#E50914');
   const [uiLang, setUiLang] = useState('en');
 
-  const [notifications, setNotifications] = useState([
-    { id: 'n0', text: 'v26 Update: Anime Glass UI, 10 Icon Colors, Social Apps & Iron Man Repulsor live!', time: 'New', unread: true },
-    { id: 'n1', text: 'SceneFlix Advanced Features & AI Studio unlocked!', time: 'Just now', unread: true },
-    { id: 'n2', text: 'New 4K 60FPS packs live in Vault', time: '1h ago', unread: true }
-  ]);
+  const [notifications, setNotifications] = useState(() => {
+    let saved = [], seen = [];
+    try {
+      saved = JSON.parse(localStorage.getItem('sf_notifications') || '[]');
+      seen = JSON.parse(localStorage.getItem('sf_seen_updates') || '[]');
+    } catch {}
+    const fresh = APP_UPDATES.filter((n) => !seen.includes(n.id)).map((n) => ({ ...n, time: 'New', unread: true }));
+    return [...fresh, ...saved].slice(0, 30);
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('sf_notifications', JSON.stringify(notifications.slice(0, 30)));
+      localStorage.setItem('sf_seen_updates', JSON.stringify(APP_UPDATES.map((n) => n.id)));
+    } catch {}
+  }, [notifications]);
   const [showNotifPanel, setShowNotifPanel] = useState(false);
   const [isAdminPro, setIsAdminPro] = useState(false);
   const notifTapTimestamps = useRef([]);

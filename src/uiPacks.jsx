@@ -7,6 +7,9 @@ const M = 'Movies • Anime • Web Series • Games';
 // UI packs 1-10 redesigned (v3)
 // Matches the 5x2 showcase: Crimson Eclipse, Cosmic Void, Obsidian Frost, Azure Dragon, Solar Crown,
 // Amethyst Shard, Sakura Shrine, Neon Butterfly, Emerald Matrix, Scarlet Blade
+// Removed from the app at the owner's request. Ids stay reserved so other themes keep their numbers.
+export const HIDDEN_UIS = [2, 4, 5, 7, 8, 13, 14, 15, 20];
+
 export const UIS = [
   { id: 0, name: 'Original', a: '#ef4444', b: '#09090b', solid: '#dc2626', title: 'Download • Edit • Enjoy', sub: M, cats: 'quad', art: 'crimson' },
   { id: 1, name: 'Midnight Bento', ch: 'bento', a: '#a855f7', b: '#1e0b3d', solid: '#7c3aed', title: 'Welcome to SceneFlix', sub: 'Neon Glass Edition', cats: 'tiles', art: 'ring' },
@@ -412,7 +415,7 @@ export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveG
       )}
 
       <div className="grid grid-cols-2 gap-2.5">
-        {UIS.map((item) => {
+        {UIS.filter((item) => !HIDDEN_UIS.includes(item.id)).map((item) => {
           const active = uiId === item.id;
           return (
             <div
