@@ -16,7 +16,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (request.method === 'GET') {
       if (!env.GEMINI_API_KEY) return json({ worker: 'ok', secret: 'GEMINI_API_KEY missing' });
-      const model = env.GEMINI_MODEL || 'gemini-3.8-flash';
+      const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
         body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Say OK' }] }] }),
@@ -38,7 +38,7 @@ export default {
         parts: [{ text: String(m?.content || '').slice(0, 6000) }],
       })).filter((m) => m.parts[0].text.trim());
 
-      const model = env.GEMINI_MODEL || 'gemini-3.8-flash';
+      const model = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const body = {
         systemInstruction: { parts: [{ text: systemInstruction }] },
@@ -47,9 +47,13 @@ export default {
         generationConfig: { temperature: 0.75, maxOutputTokens: 2048 },
       };
 
+      const ask = async (u, init) => {
+        try { return await fetch(u, { ...init, signal: AbortSignal.timeout(9000) }); }
+        catch { return new Response(JSON.stringify({ error: { message: 'Gemini timed out' } }), { status: 503 }); }
+      };
       let upstream;
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        upstream = await fetch(url, {
+        upstream = await ask(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
           body: JSON.stringify(body),
@@ -58,10 +62,31 @@ export default {
         await sleep(700 * (attempt + 1));
       }
 
+      // Model busy or over quota: try the backup model.
+      if (upstream.status === 503 || upstream.status === 429) {
+        upstream = await ask(url.replace(encodeURIComponent(env.GEMINI_MODEL || 'gemini-3.5-flash-lite'), 'gemini-3.8-flash'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(body) });
+      }
+
       // Retry without Google Search if the search tool is rejected or over quota.
       if (!upstream.ok) {
         delete body.tools;
-        upstream = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(body) });
+        upstream = await ask(url.replace(encodeURIComponent(env.GEMINI_MODEL || 'gemini-3.5-flash-lite'), 'gemini-3.8-flash'), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY }, body: JSON.stringify(body) });
+      }
+
+      // Gemini failed: answer with ChatGPT if a key is configured.
+      if (!upstream.ok && env.OPENAI_API_KEY) {
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST', signal: AbortSignal.timeout(20000),
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENAI_API_KEY}` },
+          body: JSON.stringify({
+            model: env.OPENAI_MODEL || 'gpt-5.4-mini',
+            max_completion_tokens: 2048,
+            messages: [{ role: 'system', content: systemInstruction }, ...body.contents.map((c) => ({ role: c.role === 'model' ? 'assistant' : 'user', content: c.parts[0].text }))],
+          }),
+        });
+        const out = await res.json().catch(() => ({}));
+        const text = out.choices?.[0]?.message?.content;
+        if (res.ok && text) return json({ reply: text });
       }
 
       const data = await upstream.json();
