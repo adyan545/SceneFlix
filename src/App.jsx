@@ -13,6 +13,7 @@ import {
   History, Wand2, Compass, ShieldAlert, AlertTriangle, Grid, List, Sun, Moon, User, CalendarDays,
   Home, Bot, Mic
 } from 'lucide-react';
+import AiClipFill from './AiClipFill.jsx';
 import { APP_UPDATES } from './appUpdates.js';
 import { UIS, HIDDEN_UIS, UiHero, UiSettings, EditIdea, CharArt, FxBurst } from './uiPacks.jsx';
 import { OceanHero, OceanIcon, OCEAN_NAV, oceanKind } from './OceanUI.jsx';
@@ -1333,14 +1334,14 @@ function CrudFormModal({ modal, onClose, onSave }) {
   const [socialUrl, setSocialUrl] = useState(item?.url || '');
   const [socialPlatform, setSocialPlatform] = useState(item?.platform || 'youtube');
 
-  const [title, setTitle] = useState(item?.title || '');
-  const [resolution, setResolution] = useState(item?.resolution || '4K TOPAZ');
-  const [fps, setFps] = useState(item?.fps || '60 FPS');
-  const [mood, setMood] = useState(item?.mood || 'Action');
-  const [motion, setMotion] = useState(item?.motion || 'Smooth Twixtor');
-  const [duration, setDuration] = useState(item?.duration || '');
-  const [size, setSize] = useState(item?.size || '1.1 GB');
-  const [url, setUrl] = useState(item?.url || 'https://t.me/adyaan_aep');
+  const [title, setTitle] = useState(item?.title || modal.prefill?.title || '');
+  const [resolution, setResolution] = useState(item?.resolution || modal.prefill?.resolution || '4K TOPAZ');
+  const [fps, setFps] = useState(item?.fps || modal.prefill?.fps || '60 FPS');
+  const [mood, setMood] = useState(item?.mood || modal.prefill?.mood || 'Action');
+  const [motion, setMotion] = useState(item?.motion || modal.prefill?.motion || 'Smooth Twixtor');
+  const [duration, setDuration] = useState(item?.duration || modal.prefill?.duration || '');
+  const [size, setSize] = useState(item?.size || modal.prefill?.size || '1.1 GB');
+  const [url, setUrl] = useState(item?.url || modal.prefill?.url || 'https://t.me/adyaan_aep');
   const [thumbUrl, setThumbUrl] = useState(item?.thumbUrl || '');
   const handleThumbUpload = async (e) => { const f = e.target.files?.[0]; if (!f) return; const compressed = await compressImageFile(f, 640, 0.78); if (compressed) setThumbUrl(compressed); };
 
@@ -4490,6 +4491,7 @@ const playIntroAudio = () => {
                             <Plus className="w-3.5 h-3.5" /> Character
                           </button>
                           )}
+                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', prefill })} />
                           <button
                             onClick={() => setCrudModal({ type: 'clip', mode: 'add' })}
                             className="bg-red-600 text-white text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"
@@ -4598,6 +4600,7 @@ const playIntroAudio = () => {
                               <Plus className="w-3.5 h-3.5" /> Folder
                             </button>
                           )}
+                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', prefill })} />
                           <button
                             onClick={() => setCrudModal({ type: 'clip', mode: 'add' })}
                             className="bg-red-600 text-white text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"
