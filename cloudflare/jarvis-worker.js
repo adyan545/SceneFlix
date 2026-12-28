@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default {
   async fetch(request, env) {
-    if (env.ASSETS && new URL(request.url).pathname !== '/api/jarvis') return env.ASSETS.fetch(request);
+    if (env.ASSETS && !['/api/jarvis', '/api/clipfill'].includes(new URL(request.url).pathname)) return env.ASSETS.fetch(request);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (request.method === 'GET') {
       if (!env.GEMINI_API_KEY) return json({ worker: 'ok', secret: 'GEMINI_API_KEY missing' });
@@ -23,6 +23,24 @@ export default {
       });
       const d = await r.json().catch(() => ({}));
       return json({ worker: 'ok', model, geminiStatus: r.status, error: d?.error?.message || null });
+    }
+    if (request.method === 'POST' && new URL(request.url).pathname === '/api/clipfill') {
+      if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY missing' }, 503);
+      const input = await request.json().catch(() => ({}));
+      const image = typeof input.image === 'string' && input.image.length < 2_000_000 ? input.image : '';
+      const said = String(input.text || '').slice(0, 1000);
+      if (!image && !said) return json({ error: 'Send a photo or speak the details' }, 400);
+      const prompt = 'Fill a video scenepack upload form. Return JSON with only these string keys: title, resolution, fps, mood, motion, duration, size, url. Use only what is written in the image or said by the user; use "" when unknown. Never identify a person from their face. title should hold the character name plus useful details such as clip count and season/episode.';
+      const parts = [{ text: prompt }, image ? { inlineData: { mimeType: 'image/jpeg', data: image } } : { text: `User said: ${said}` }];
+      for (const model of [env.GEMINI_MODEL || 'gemini-3.5-flash-lite', 'gemini-3.8-flash']) {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+          body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json' } }),
+        });
+        const d = await r.json().catch(() => ({}));
+        try { return json({ fields: JSON.parse(d.candidates[0].content.parts[0].text) }); } catch {}
+      }
+      return json({ error: 'AI is busy, please try again' }, 503);
     }
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     if (!env.GEMINI_API_KEY) return json({ error: 'JARVIS is not configured yet.' }, 503);
