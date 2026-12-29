@@ -1334,13 +1334,13 @@ function CrudFormModal({ modal, onClose, onSave }) {
   const [socialUrl, setSocialUrl] = useState(item?.url || '');
   const [socialPlatform, setSocialPlatform] = useState(item?.platform || 'youtube');
 
-  const [title, setTitle] = useState(item?.title || modal.prefill?.title || '');
-  const [resolution, setResolution] = useState(item?.resolution || modal.prefill?.resolution || '4K TOPAZ');
-  const [fps, setFps] = useState(item?.fps || modal.prefill?.fps || '60 FPS');
-  const [mood, setMood] = useState(item?.mood || modal.prefill?.mood || 'Action');
-  const [motion, setMotion] = useState(item?.motion || modal.prefill?.motion || 'Smooth Twixtor');
-  const [duration, setDuration] = useState(item?.duration || modal.prefill?.duration || '');
-  const [size, setSize] = useState(item?.size || modal.prefill?.size || '1.1 GB');
+  const [title, setTitle] = useState(item?.title || String(modal.prefill?.title || '').toUpperCase());
+  const [resolution, setResolution] = useState(item?.resolution || String(modal.prefill?.resolution || '4K TOPAZ').toUpperCase());
+  const [fps, setFps] = useState(item?.fps || String(modal.prefill?.fps || '60 FPS').toUpperCase());
+  const [mood, setMood] = useState(item?.mood || String(modal.prefill?.mood || 'HEAD TRACK').toUpperCase());
+  const [motion, setMotion] = useState(item?.motion || String(modal.prefill?.motion || 'SMOOTH TWIXTOR').toUpperCase());
+  const [duration, setDuration] = useState(item?.duration || String(modal.prefill?.duration || '').toUpperCase());
+  const [size, setSize] = useState(item?.size || String(modal.prefill?.size || '1.1 GB').toUpperCase());
   const [url, setUrl] = useState(item?.url || modal.prefill?.url || 'https://t.me/adyaan_aep');
   const [thumbUrl, setThumbUrl] = useState(item?.thumbUrl || '');
   const handleThumbUpload = async (e) => { const f = e.target.files?.[0]; if (!f) return; const compressed = await compressImageFile(f, 640, 0.78); if (compressed) setThumbUrl(compressed); };
@@ -1462,7 +1462,7 @@ function CrudFormModal({ modal, onClose, onSave }) {
                 type="text"
                 required
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => setTitle(e.target.value.toUpperCase())}
                 placeholder="Scenepack Title (e.g. Spider-Man NWH 4K IMAX)"
                 className="w-full bg-black border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white"
               />
@@ -1470,14 +1470,14 @@ function CrudFormModal({ modal, onClose, onSave }) {
                 <input
                   type="text"
                   value={resolution}
-                  onChange={(e) => setResolution(e.target.value)}
+                  onChange={(e) => setResolution(e.target.value.toUpperCase())}
                   placeholder="4K TOPAZ / 1080p"
                   className="bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                 />
                 <input
                   type="text"
                   value={fps}
-                  onChange={(e) => setFps(e.target.value)}
+                  onChange={(e) => setFps(e.target.value.toUpperCase())}
                   placeholder="60 FPS / 24 FPS"
                   className="bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                 />
@@ -1486,14 +1486,14 @@ function CrudFormModal({ modal, onClose, onSave }) {
                 <input
                   type="text"
                   value={mood}
-                  onChange={(e) => setMood(e.target.value)}
+                  onChange={(e) => setMood(e.target.value.toUpperCase())}
                   placeholder="Mood (Action, Dark...)"
                   className="bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                 />
                 <input
                   type="text"
                   value={size}
-                  onChange={(e) => setSize(e.target.value)}
+                  onChange={(e) => setSize(e.target.value.toUpperCase())}
                   placeholder="Size (e.g. 1.2 GB)"
                   className="bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                 />
@@ -1502,7 +1502,7 @@ function CrudFormModal({ modal, onClose, onSave }) {
                 <input
                   type="text"
                   value={duration}
-                  onChange={(e) => setDuration(e.target.value)}
+                  onChange={(e) => setDuration(e.target.value.toUpperCase())}
                   placeholder="Duration (e.g. 02:45)"
                   className="bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                 />

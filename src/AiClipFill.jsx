@@ -12,6 +12,16 @@ const shrink = async (file) => {
   return c.toDataURL('image/jpeg', 0.8).split(',')[1];
 };
 
+const QUESTIONS = [
+  ['title', 'What is the clip name?'],
+  ['resolution', 'What is the quality?'],
+  ['fps', 'What is the F P S?'],
+  ['mood', 'What goes in the head track box?'],
+  ['duration', 'What is the duration?'],
+  ['size', 'What is the file size?'],
+  ['url', 'What is the download link? You can paste it.'],
+];
+
 export default function AiClipFill({ onFill }) {
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState('');
@@ -33,16 +43,41 @@ export default function AiClipFill({ onFill }) {
     if (!file) return;
     try { await send({ image: await shrink(file) }); } catch { setStatus('This photo could not be opened'); }
   };
-  const voice = () => {
+  const [step, setStep] = useState(-1);
+  const [answer, setAnswer] = useState('');
+  const data = useRef({});
+  const rec = useRef(null);
+  const listen = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) return setStatus('Voice input is not supported in this browser');
+    if (!SR) return setStatus('Voice is not supported here. Please type your answers.');
+    try { rec.current?.abort(); } catch {}
     const r = new SR();
+    rec.current = r;
     r.lang = 'en-IN';
-    r.onresult = (e) => send({ text: e.results[0][0].transcript });
-    r.onerror = () => setStatus('Could not hear you. Please try again.');
-    setStatus('Listening… say the name, quality, FPS, size and link');
+    r.onresult = (e) => { setAnswer(e.results[0][0].transcript); setStatus('Check the answer, then tap Next'); };
+    r.onerror = () => setStatus('I did not catch that. Tap the mic or type.');
+    setStatus('Listening…');
     r.start();
   };
+  const ask = (n) => {
+    setStep(n); setAnswer(''); setStatus('');
+    const synth = window.speechSynthesis;
+    if (!synth) return listen();
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(QUESTIONS[n][1]);
+    u.onend = listen;
+    synth.speak(u);
+  };
+  const stop = () => { try { rec.current?.abort(); } catch {} window.speechSynthesis?.cancel(); };
+  const next = () => {
+    stop();
+    const key = QUESTIONS[step][0];
+    let value = answer.trim().replace(/[.]$/, '');
+    if (value && !/^skip$/i.test(value)) data.current[key] = key === 'url' ? value.replace(/\s+/g, '') : value.toUpperCase();
+    if (step + 1 < QUESTIONS.length) return ask(step + 1);
+    setStep(-1); setOpen(false); setStatus(''); onFill(data.current);
+  };
+  const voice = () => { data.current = {}; ask(0); };
   const btn = 'text-xs font-black px-3 py-2 rounded-xl text-white disabled:opacity-50';
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -52,6 +87,17 @@ export default function AiClipFill({ onFill }) {
           <button type="button" disabled={busy} onClick={() => input.current?.click()} className={`${btn} bg-zinc-800`}>📷 Photo</button>
           <button type="button" disabled={busy} onClick={voice} className={`${btn} bg-zinc-800`}>🎤 Speak</button>
           <input ref={input} type="file" accept="image/*" hidden onChange={photo} />
+          {step >= 0 && (
+            <div className="w-full rounded-2xl border border-violet-500/50 bg-zinc-950 p-3 space-y-2">
+              <p className="text-xs font-black text-white">{step + 1}/{QUESTIONS.length}: {QUESTIONS[step][1]}</p>
+              <input value={answer} onChange={(e) => setAnswer(e.target.value)} placeholder="Speak, type, or leave empty to skip" className="w-full bg-black border border-white/15 rounded-xl px-3 py-2 text-xs text-white" />
+              <div className="flex justify-end gap-1.5">
+                <button type="button" onClick={() => { stop(); setStep(-1); setStatus(''); }} className={`${btn} bg-zinc-800`}>Cancel</button>
+                <button type="button" onClick={listen} className={`${btn} bg-zinc-800`}>🎤 Again</button>
+                <button type="button" onClick={next} className={`${btn} bg-violet-600`}>Next</button>
+              </div>
+            </div>
+          )}
           {status && <p className="w-full text-right text-[11px] text-zinc-300">{status}</p>}
         </>
       )}
