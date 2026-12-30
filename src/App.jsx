@@ -7243,6 +7243,7 @@ const playIntroAudio = () => {
               </button>
             </div>
 
+            <AiClipFill label="✨ Upload with Jarvis" keys={['title', 'resolution', 'duration', 'url']} onFill={(f) => { if (f.title) setUpPackName(f.title); if (f.duration) setUpPackDuration(f.duration); const q = f.resolution || ''; if (/1080/.test(q)) setUpPackQuality('1080p 60FPS'); else if (/720/.test(q)) setUpPackQuality('720p'); else if (/HDR/i.test(q)) setUpPackQuality('4K HDR'); else if (/4K|2160|TOPAZ/i.test(q)) setUpPackQuality('4K TOPAZ'); if (f.url) setUpPackLink(f.url); }} />
             <form
               onSubmit={async (e) => {
                 e.preventDefault();

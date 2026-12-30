@@ -1,3 +1,4 @@
+import MultiGames from './MultiGames';
 import { HEROES } from './HeroArena';
 import HeroArena from './HeroGames';
 import HeroSwing from './HeroSwing';
@@ -735,8 +736,8 @@ export function GameModeModal({ open, onClose, logoSrc }) {
         </div>
 
         {!selected && (
-          <div className="grid grid-cols-2 gap-2">
-            {[['original', 'Original Heroes'], ['marvel', 'Marvel Games']].map(([k, label]) => (
+          <div className="grid grid-cols-3 gap-2">
+            {[['original', 'Original Heroes'], ['marvel', 'Marvel Games'], ['multi', 'Multiplayer']].map(([k, label]) => (
               <button key={k} type="button" onClick={() => setGameTab(k)} className={`py-2 rounded-xl text-xs font-black border ${gameTab === k ? 'bg-red-600 text-white border-red-400' : 'bg-zinc-900 text-zinc-300 border-white/10'}`}>{label}</button>
             ))}
           </div>
@@ -755,6 +756,7 @@ export function GameModeModal({ open, onClose, logoSrc }) {
           selected.hero ? <HeroArena hero={selected.hero} onBack={() => setSelected(null)} /> : ['web-runner', 'web-shooter'].includes(MARVEL_GAME_MAP[selected.id] || selected.id) ? <HeroSwing onBack={() => setSelected(null)} /> : <MiniGameRunner game={{ ...selected, id: MARVEL_GAME_MAP[selected.id] || selected.id }} logoSrc={logoSrc} onBack={() => setSelected(null)} />
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
+            {!selected && gameTab === 'multi' && <div className="col-span-full"><MultiGames /></div>}
             {(gameTab === 'marvel' ? MARVEL_GAMES_LIST : []).map((g, idx) => (
               <button
                 key={g.id}
