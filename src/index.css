@@ -809,3 +809,14 @@ html[data-sfui="3"] header .text-lg{font-size:16px}
 main[data-ui="3"] .sf-chips{gap:3px}
 main[data-ui="3"] .sf-chips :is(button,select){padding-inline:6px!important}
 html[data-sfui="3"] header{background:linear-gradient(#02030855,#020308cc),url(./../public/ocean/bg.webp) top right/cover!important}
+
+/* Jarvis chat backgrounds */
+.jv{position:relative;background-color:#070d15!important;animation:jvmove 14s linear infinite}
+.jv::after{content:"SceneFlix";position:absolute;right:14px;bottom:88px;font:900 13px sans-serif;letter-spacing:.12em;color:#67e8f966;pointer-events:none}
+.jv-1{background-image:linear-gradient(#22d3ee22 1px,transparent 1px),linear-gradient(90deg,#22d3ee22 1px,transparent 1px);background-size:34px 34px}
+.jv-2{background-image:repeating-radial-gradient(circle at 50% 45%,transparent 0 38px,#10b98126 39px 40px);animation:jvpulse 3s ease-in-out infinite}
+.jv-3{background-image:repeating-linear-gradient(180deg,transparent 0 10px,#3b82f622 11px 12px);background-size:100% 120px}
+.jv-4{background-image:radial-gradient(#fff9 1px,transparent 1.5px),radial-gradient(#67e8f988 1px,transparent 2px);background-size:60px 60px,110px 110px}
+.jv-5{background-image:radial-gradient(circle at 20% 20%,#7c3aed55,transparent 45%),radial-gradient(circle at 80% 70%,#0891b255,transparent 45%);animation:jvpulse 5s ease-in-out infinite}
+@keyframes jvmove{to{background-position:0 340px}}
+@keyframes jvpulse{50%{filter:brightness(1.35)}}
