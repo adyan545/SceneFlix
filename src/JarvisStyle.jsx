@@ -1,15 +1,57 @@
 import React, { useEffect, useState } from 'react';
 import { getDatabase, ref, onValue, set } from 'firebase/database';
 
+// Real Gemini voices. `say` sets the speaking style.
 export const VOICES = [
-  { name: 'Classic', pitch: 0.92, rate: 1.02 },
-  { name: 'Deep', pitch: 0.6, rate: 0.95 },
-  { name: 'Bright', pitch: 1.4, rate: 1.05 },
-  { name: 'Calm', pitch: 1, rate: 0.85 },
-  { name: 'Fast', pitch: 1.05, rate: 1.3 },
-  { name: 'Robot', pitch: 0.2, rate: 0.9 },
+  { name: 'Jarvis', voice: 'Charon', say: 'Say in a calm, refined British AI butler voice' },
+  { name: 'Male', voice: 'Puck', say: 'Say in a friendly young man voice' },
+  { name: 'Female', voice: 'Kore', say: 'Say in a clear, warm woman voice' },
+  { name: 'Deep', voice: 'Fenrir', say: 'Say in a deep, powerful man voice' },
+  { name: 'Soft', voice: 'Aoede', say: 'Say in a soft, gentle woman voice' },
 ];
-const BGS = ['Default', 'Circuit', 'Radar', 'Scanline', 'Stars', 'Pulse'];
+const API = (import.meta.env.VITE_JARVIS_API_URL || '/api/jarvis').replace(/jarvis\/?$/, 'tts');
+let player, turn = 0;
+
+export function stopVoice() {
+  turn += 1;
+  window.sfJarvisTalking = false;
+  player?.pause();
+  window.speechSynthesis?.cancel();
+}
+
+export async function speakJarvis(text, style, onFail) {
+  stopVoice();
+  const mine = turn;
+  const v = VOICES[style.voice] || VOICES[0];
+  window.sfJarvisTalking = true;
+  const done = () => { if (mine === turn) window.sfJarvisTalking = false; };
+  try {
+    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: String(text).slice(0, 600), voice: v.voice, say: v.say }) });
+    const data = await res.json();
+    if (!data.audio) throw new Error(data.error);
+    if (mine !== turn) return;
+    const raw = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0));
+    let parts = [raw];
+    if (String.fromCharCode(...raw.slice(0, 4)) !== 'RIFF') {
+      const h = new DataView(new ArrayBuffer(44));
+      const tag = (o, t) => [...t].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+      tag(0, 'RIFF'); h.setUint32(4, 36 + raw.length, true); tag(8, 'WAVEfmt '); h.setUint32(16, 16, true);
+      h.setUint16(20, 1, true); h.setUint16(22, 1, true); h.setUint32(24, 24000, true); h.setUint32(28, 48000, true);
+      h.setUint16(32, 2, true); h.setUint16(34, 16, true); tag(36, 'data'); h.setUint32(40, raw.length, true);
+      parts = [h.buffer, raw];
+    }
+    player = new Audio(URL.createObjectURL(new Blob(parts, { type: 'audio/wav' })));
+    player.onended = done;
+    await player.play();
+  } catch {
+    done();
+    if (mine !== turn) return;
+    onFail?.();
+    if (window.speechSynthesis) window.speechSynthesis.speak(new SpeechSynthesisUtterance(String(text)));
+  }
+}
+
+const BGS = ['Default', 'Core', 'Radar', 'Hex grid', 'Waveform', 'Pulse'];
 const read = () => { try { return JSON.parse(localStorage.getItem('sf_jarvis_style') || '{}'); } catch { return {}; } };
 
 export function applyVoice(utterance, style) {
@@ -41,13 +83,11 @@ export function useJarvisStyle(isOwner) {
 export function JarvisSettings({ style, change, isOwner }) {
   const [open, setOpen] = useState(false);
   const chip = (on) => `px-2 py-1.5 rounded-lg text-[11px] font-bold border ${on ? 'bg-cyan-600 border-cyan-300 text-white' : 'bg-black border-white/15 text-zinc-300'}`;
+  const [voiceNote, setVoiceNote] = useState('');
   const hear = (i) => {
     change({ voice: i });
-    if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance('Hello, I am Jarvis.');
-    applyVoice(u, { voice: i });
-    window.speechSynthesis.speak(u);
+    setVoiceNote('');
+    speakJarvis(`Hello, I am your ${VOICES[i].name} voice.`, { voice: i }, () => setVoiceNote('AI voice is unavailable right now, using the device voice.'));
   };
   return (
     <>
@@ -56,6 +96,7 @@ export function JarvisSettings({ style, change, isOwner }) {
         <div className="absolute left-3 right-3 top-20 z-10 rounded-2xl border border-cyan-400/40 bg-black/95 p-3 space-y-2">
           <p className="text-xs font-black text-white">Voice</p>
           <div className="grid grid-cols-3 gap-1.5">{VOICES.map((v, i) => <button key={v.name} type="button" onClick={() => hear(i)} className={chip(style.voice === i)}>{v.name}</button>)}</div>
+          {voiceNote && <p className="text-[10px] text-amber-300">{voiceNote}</p>}
           <p className="text-xs font-black text-white">Chat background</p>
           <div className="grid grid-cols-3 gap-1.5">{BGS.map((n, i) => <button key={n} type="button" onClick={() => change({ bg: i })} className={chip(style.bg === i)}>{n}</button>)}</div>
           {isOwner && <p className="text-[10px] text-amber-300">Your choice becomes the default for everyone.</p>}

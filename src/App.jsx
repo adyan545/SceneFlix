@@ -14,7 +14,8 @@ import {
   Home, Bot, Mic
 } from 'lucide-react';
 import AiClipFill from './AiClipFill.jsx';
-import { useJarvisStyle, JarvisSettings, applyVoice } from './JarvisStyle.jsx';
+import { useJarvisStyle, JarvisSettings, speakJarvis, stopVoice } from './JarvisStyle.jsx';
+import JarvisHud from './JarvisHud.jsx';
 import AdvGrid from './AdvGrid.jsx';
 import { APP_UPDATES } from './appUpdates.js';
 import { UIS, HIDDEN_UIS, UiHero, UiSettings, EditIdea, CharArt, FxBurst } from './uiPacks.jsx';
@@ -2078,6 +2079,8 @@ export default function App() {
   const [viewingProfileUser, setViewingProfileUser] = useState(null);
   const [profileSearchQuery, setProfileSearchQuery] = useState('');
   const [ownerSearch, setOwnerSearch] = useState('');
+  const [ownerSort, setOwnerSort] = useState('new');
+  const ownerOrder = (a, b) => (ownerSort === 'old' ? (a.firstSeen || 0) - (b.firstSeen || 0) : ownerSort === 'active' ? (b.lastSeen || 0) - (a.lastSeen || 0) : ownerSort === 'top' ? (b.xp || b.minutes || 0) - (a.xp || a.minutes || 0) : (b.firstSeen || 0) - (a.firstSeen || 0));
   const [showAllMembers, setShowAllMembers] = useState(false);
   const ownerMatch = (u) => `${u.name || ''} ${u.handle || ''}`.toLowerCase().includes(ownerSearch.trim().toLowerCase());
   const [vaultSection, setVaultSection] = useState('packs'); // 'packs' | 'presets'
@@ -3077,16 +3080,7 @@ const playIntroAudio = () => {
   };
 
   const [jarvisStyle, setJarvisStyle] = useJarvisStyle(isOwner);
-  const jarvisSpeak = (text) => {
-    try {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(String(text || ''));
-        applyVoice(utterance, jarvisStyle);
-        window.speechSynthesis.speak(utterance);
-      }
-    } catch (err) { console.warn('JARVIS speech unavailable', err); }
-  };
+  const jarvisSpeak = (text) => { speakJarvis(text, jarvisStyle); };
 
   const jarvisFindDestination = (raw) => {
     const query = String(raw || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -3199,7 +3193,7 @@ const playIntroAudio = () => {
     jarvisMicRef.current.blocked = false;
     const tick = setInterval(() => {
       const m = jarvisMicRef.current;
-      const talking = window.speechSynthesis?.speaking;
+      const talking = window.speechSynthesis?.speaking || window.sfJarvisTalking;
       if (talking || m.busy || document.hidden) { try { jarvisRecognitionRef.current?.abort(); } catch {} return; }
       if (!m.on && !m.blocked) m.start?.();
     }, 500);
@@ -4515,9 +4509,9 @@ const playIntroAudio = () => {
                             <Plus className="w-3.5 h-3.5" /> Character
                           </button>
                           )}
-                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.fol?.name, prefill })} />
+                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.sub?.name || currentContext?.fol?.name, prefill })} />
                           <button
-                            onClick={() => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.fol?.name })}
+                            onClick={() => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.sub?.name || currentContext?.fol?.name })}
                             className="bg-red-600 text-white text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"
                           >
                             <Plus className="w-3.5 h-3.5" /> Clip
@@ -4624,9 +4618,9 @@ const playIntroAudio = () => {
                               <Plus className="w-3.5 h-3.5" /> Folder
                             </button>
                           )}
-                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.fol?.name, prefill })} />
+                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.sub?.name || currentContext?.fol?.name, prefill })} />
                           <button
-                            onClick={() => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.fol?.name })}
+                            onClick={() => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.sub?.name || currentContext?.fol?.name })}
                             className="bg-red-600 text-white text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"
                           >
                             <Plus className="w-3.5 h-3.5" /> Clip
@@ -5373,7 +5367,8 @@ const playIntroAudio = () => {
                     OWNER VIEW
                   </span>
                 </div>
-                <input value={ownerSearch} onChange={(e) => setOwnerSearch(e.target.value)} placeholder="Search users by name" className="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white" />
+                <select value={ownerSort} onChange={(e) => setOwnerSort(e.target.value)} className="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"><option value="new">Newest users first</option><option value="old">Oldest users first</option><option value="active">Recently active</option><option value="top">Most active</option></select>
+                  <input value={ownerSearch} onChange={(e) => setOwnerSearch(e.target.value)} placeholder="Search users by name" className="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white" />
                   <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
@@ -5386,7 +5381,7 @@ const playIntroAudio = () => {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-900">
-                      {rankedUsers.map((u, i) => ownerMatch(u) && (
+                      {[...rankedUsers].sort(ownerOrder).map((u, i) => ownerMatch(u) && (
                         <tr key={u.id}>
                           <td className="py-2.5 pr-2 font-mono text-amber-400">#{i + 1}</td>
                           <td className="py-2.5 pr-2">
@@ -5427,7 +5422,7 @@ const playIntroAudio = () => {
                   <h4 className="text-xs font-black text-white">Live User Activity</h4>
                   <p className="break-all">Your Firebase UID: {analyticsAuthUid || 'Sign-in failed: enable Anonymous Auth'}</p>
                   <p>Popular packs: {Object.entries(Object.values(analyticsUsers).reduce((m, u) => { Object.entries(u.packViews || {}).forEach(([n, c]) => { m[n] = (m[n] || 0) + c; }); return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([n, c]) => `${n} (${c})`).join(', ') || 'no data yet'}</p>
-                  {Object.values(analyticsUsers).filter(ownerMatch).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0)).map((u) => (
+                  {Object.values(analyticsUsers).filter(ownerMatch).sort(ownerOrder).map((u) => (
                     <details key={u.installId || u.profileId} className="border-t border-zinc-800 pt-2">
                       <summary className="text-white font-bold">{Date.now() - (u.lastSeen || 0) < 120000 ? '🟢' : '⚪'} {u.name} · {u.minutes || 0} min · {u.downloads || 0} downloads</summary>
                       <p>Last active: {u.lastSeen ? new Date(u.lastSeen).toLocaleString() : 'never'}</p>
@@ -5801,12 +5796,7 @@ const playIntroAudio = () => {
                   { id: 'downloads', label: '9. Download Mgr' },
                   { id: 'multiverse', label: '10. Multiverse' },
                   { id: 'extras', label: '11. History & Settings' }
-                ]} />
-            </div>
-
-            <EditIdea />
-
-            {/* 1. AI SCENE DNA SCANNER */}
+                ]}>
             {advSubTab === 'dna' && (
               <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-3">
                 <h3 className="text-sm font-black text-white flex items-center gap-1.5">
@@ -6377,6 +6367,12 @@ const playIntroAudio = () => {
                 </div>
               </div>
             )}
+            </AdvGrid>
+            </div>
+
+            <EditIdea />
+
+            {/* 1. AI SCENE DNA SCANNER */}
           </div>
         )}
       </main>
@@ -7498,12 +7494,13 @@ const playIntroAudio = () => {
 
             {showJarvis && (
               <div className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) setShowJarvis(false); }}>
-                <section className={`relative w-full sm:max-w-lg h-[88dvh] sm:h-[88vh] max-h-[720px] bg-[#070d15] border border-cyan-400/30 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden ${jarvisStyle.bg ? `jv jv-${jarvisStyle.bg}` : ''}`}>
+                <section className={`relative w-full sm:max-w-lg h-[88dvh] sm:h-[88vh] max-h-[720px] bg-[#070d15] border border-cyan-400/30 rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden ${jarvisStyle.bg ? `jv ${jarvisStyle.bg === 5 ? 'jv-5' : ''}` : ''}`}>
+                <JarvisHud kind={jarvisStyle.bg} />
                   <header className="flex items-center gap-3 p-4 border-b border-cyan-500/20 bg-gradient-to-r from-cyan-950/70 to-black">
                     <div className="w-11 h-11 rounded-full border border-cyan-300/50 bg-cyan-400/10 flex items-center justify-center text-cyan-300"><Bot className="w-6 h-6" /></div>
                     <div className="flex-1"><h2 className="text-sm font-black tracking-widest text-white">J.A.R.V.I.S.</h2><p className="text-[10px] text-cyan-300">SCENEFLIX INTELLIGENCE • {jarvisListening ? 'LISTENING' : jarvisBusy ? 'THINKING' : 'ONLINE'}</p></div>
                     <JarvisSettings style={jarvisStyle} change={setJarvisStyle} isOwner={isOwner} />
-                    <button onClick={() => { window.speechSynthesis?.cancel?.(); setShowJarvis(false); }} className="p-2 text-zinc-400 hover:text-white"><X className="w-5 h-5" /></button>
+                    <button onClick={() => { stopVoice(); setShowJarvis(false); }} className="p-2 text-zinc-400 hover:text-white"><X className="w-5 h-5" /></button>
                   </header>
                   <div className="flex-1 overflow-y-auto p-4 space-y-3">
                     {jarvisMessages.map((msg, i) => <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}><div className={`max-w-[88%] rounded-2xl px-3.5 py-3 text-xs leading-relaxed whitespace-pre-wrap ${msg.role === 'user' ? 'bg-cyan-600 text-white rounded-br-md' : 'bg-slate-900 border border-cyan-500/20 text-cyan-50 rounded-bl-md'}`}>{msg.content}</div></div>)}
