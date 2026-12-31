@@ -1771,6 +1771,22 @@ export default function App() {
   const [midTgClicked, setMidTgClicked] = useState(false);
   const [midTgCountdown, setMidTgCountdown] = useState(0);
   const [midTgError, setMidTgError] = useState('');
+  const [apkGateDone, setApkGateDone] = useState(() => {
+    try {
+      const done = localStorage.getItem('sceneflix_apk_joined_v1') === 'true';
+      if (!done) return false;
+      const now = new Date();
+      if (now.getDay() === 0) {
+        return localStorage.getItem('sceneflix_apk_last_sunday') === now.toDateString();
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  const [apkGateClicked, setApkGateClicked] = useState(false);
+  const [apkGateCountdown, setApkGateCountdown] = useState(0);
+  const [apkGateError, setApkGateError] = useState('');
 
   const [userAlias, setUserAlias] = useState(() => {
     try {
@@ -2975,6 +2991,14 @@ export default function App() {
     }, 1000);
     return () => clearTimeout(t);
   }, [midTgCountdown]);
+
+  useEffect(() => {
+    if (apkGateCountdown <= 0) return;
+    const t = setTimeout(() => {
+      setApkGateCountdown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [apkGateCountdown]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -4830,10 +4854,32 @@ const playIntroAudio = () => {
                       <p className="text-[11px] text-zinc-500 text-center py-4">No messages in #{groupRoom} yet.</p>
                     ) : (
                       (groupMessages[groupRoom] || []).map((gm) => (
-                        <div key={gm.id} className="text-xs">
-                          <span className="font-black text-cyan-400 mr-1.5">{gm.senderName}:</span>
-                          <span className="text-zinc-200">{gm.text}</span>
-                          <span className="text-[9px] text-zinc-500 ml-1.5">{gm.time}</span>
+                        <div key={gm.id} className="text-xs flex items-start justify-between gap-2 group">
+                          <div className="min-w-0">
+                            <span className="font-black text-cyan-400 mr-1.5">{gm.senderName}:</span>
+                            <span className="text-zinc-200 break-words">{gm.text}</span>
+                            <span className="text-[9px] text-zinc-500 ml-1.5">{gm.time}</span>
+                          </div>
+                          {isOwner && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const roomArr = Array.isArray(groupMessages[groupRoom]) ? groupMessages[groupRoom] : [];
+                                const updatedRoom = roomArr.filter((m) => m.id !== gm.id);
+                                const next = { ...groupMessages, [groupRoom]: updatedRoom };
+                                setGroupMessages(next);
+                                try { localStorage.setItem('sf_group_chats_v1', JSON.stringify(next)); } catch {}
+                                try { await set(ref(db, `sceneflix/groupChats/${groupRoom}`), updatedRoom); } catch {}
+                                setCopyToast('Message deleted from room');
+                                setTimeout(() => setCopyToast(''), 1800);
+                              }}
+                              className="p-1 rounded bg-zinc-900/80 hover:bg-rose-600/30 text-rose-400 shrink-0"
+                              title="Delete Message (Owner)"
+                              aria-label="Delete Message"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
                       ))
                     )}
@@ -7536,6 +7582,101 @@ const playIntroAudio = () => {
                     <p className="text-[9px] text-zinc-500 mt-2 text-center">Voice input requires browser microphone permission. Spoken replies use your device's speech engine.</p>
                   </div>
                 </section>
+              </div>
+            )}
+            {!showSplash && tgVerified && !apkGateDone && (
+              <div className="fixed inset-0 z-[998] bg-black/95 backdrop-blur-xl flex items-center justify-center p-4">
+                <div className="w-full max-w-md bg-zinc-950 border border-sky-500/45 rounded-3xl p-6 space-y-5 shadow-2xl">
+                  <div className="flex flex-col items-center text-center space-y-2">
+                    <SceneFlixEmblem size="lg" />
+                    <h2 className="text-xl font-black text-white">
+                      Scene<span className="text-sky-400">Flix</span> App Updates
+                    </h2>
+                    <p className="text-[11px] font-mono uppercase tracking-widest text-amber-400">
+                      Second Force Sub • Official APK Channel
+                    </p>
+                  </div>
+
+                  <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-white flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5 text-sky-400" /> Join App Updates Channel
+                      </span>
+                      <span className="text-[10px] font-mono text-sky-400 bg-sky-500/10 border border-sky-500/30 px-2 py-0.5 rounded">
+                        REQUIRED
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-400 leading-relaxed">
+                      Join our official App updates &amp; APKs Telegram channel <span className="text-white font-bold">@sceneflix_apk</span> to get every new build and hotfix.
+                    </p>
+
+                    <a
+                      href="https://t.me/sceneflix_apk"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => {
+                        if (!apkGateClicked) setApkGateCountdown(10);
+                        setApkGateClicked(true);
+                        setApkGateError('');
+                      }}
+                      className="w-full bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white font-black text-xs py-3 rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-sky-500/20 transition"
+                    >
+                      <Send className="w-4 h-4" /> Step 1: Join @sceneflix_apk
+                      {apkGateClicked && apkGateCountdown === 0 && <CheckCircle2 className="w-4 h-4 text-emerald-300" />}
+                    </a>
+
+                    {apkGateClicked && apkGateCountdown > 0 && (
+                      <div className="bg-zinc-950 border border-amber-500/40 rounded-xl px-3 py-2 flex items-center justify-between text-[11px]">
+                        <span className="text-amber-300 font-semibold">Verifying App updates channel...</span>
+                        <span className="font-mono font-black text-amber-400 bg-amber-500/15 px-2 py-0.5 rounded">
+                          {apkGateCountdown}s
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {apkGateError && (
+                    <p className="text-[11px] text-rose-400 text-center font-medium">{apkGateError}</p>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={apkGateClicked && apkGateCountdown > 0}
+                    onClick={() => {
+                      if (!apkGateClicked) {
+                        setApkGateError('Please tap "Step 1: Join @sceneflix_apk" first to continue.');
+                        return;
+                      }
+                      if (apkGateCountdown > 0) {
+                        setApkGateError(`Please wait ${apkGateCountdown}s while we verify your join.`);
+                        return;
+                      }
+                      setApkGateDone(true);
+                      try {
+                        localStorage.setItem('sceneflix_apk_joined_v1', 'true');
+                        const now = new Date();
+                        if (now.getDay() === 0) {
+                          localStorage.setItem('sceneflix_apk_last_sunday', now.toDateString());
+                        }
+                      } catch {}
+                    }}
+                    className={`w-full font-black text-xs uppercase tracking-wider py-3.5 rounded-xl flex items-center justify-center gap-2 transition ${
+                      apkGateClicked && apkGateCountdown > 0
+                        ? 'bg-zinc-800 text-zinc-400 cursor-not-allowed border border-zinc-700'
+                        : 'bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white shadow-lg shadow-red-600/25'
+                    }`}
+                  >
+                    {apkGateClicked && apkGateCountdown > 0 ? (
+                      <>
+                        <Lock className="w-4 h-4 text-amber-400" /> Unlocking in {apkGateCountdown}s...
+                      </>
+                    ) : (
+                      <>
+                        <Unlock className="w-4 h-4" /> I've Joined • Continue
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             )}
             <SceneFlixV19Suite />
