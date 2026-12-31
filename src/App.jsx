@@ -1348,7 +1348,7 @@ function CrudFormModal({ modal, onClose, onSave }) {
   });
   const [resolution, setResolution] = useState(item?.resolution || String(modal.prefill?.resolution || '4K TOPAZ').toUpperCase());
   const [fps, setFps] = useState(item?.fps || String(modal.prefill?.fps || '60 FPS').toUpperCase());
-  const [mood, setMood] = useState(item?.mood || String(modal.prefill?.mood || 'HEAD TRACK').toUpperCase());
+  const [mood, setMood] = useState(item?.mood || String(modal.prefill?.mood || 'FACE TRACKED').toUpperCase());
   const [motion, setMotion] = useState(item?.motion || String(modal.prefill?.motion || 'SMOOTH TWIXTOR').toUpperCase());
   const [duration, setDuration] = useState(item?.duration || String(modal.prefill?.duration || '').toUpperCase());
   const [size, setSize] = useState(item?.size || String(modal.prefill?.size || '1.1 GB').toUpperCase());
@@ -1886,7 +1886,7 @@ export default function App() {
     return () => { window.removeEventListener('sf-icon-color-changed', onIcon); window.removeEventListener('sf-admin-pro-unlocked', onAdminUnlock); };
   }, []);
   const [showProfileDrawer, setShowProfileDrawer] = useState(false);
-  const [profileBio, setProfileBio] = useState('4K 60FPS Twixtor & Velocity Editor');
+  const [profileBio, setProfileBio] = useState('SceneFlix Member');
   const [profileAvatar, setProfileAvatar] = useState(() => { try { return localStorage.getItem('sf_pfp') || '🎬'; } catch { return '🎬'; } });
   useEffect(() => {
     if (profileAvatar === '🎬') return;
@@ -2312,10 +2312,32 @@ export default function App() {
     if (fresh.length) setNotifications((prev) => [...fresh, ...prev]);
   }, [requests, userHandle, userAlias, isOwner]);
 
+  useEffect(() => {
+    try {
+      const urls = new Set();
+      const scanFolder = (f) => {
+        if (!f) return;
+        if (Array.isArray(f.clips)) {
+          f.clips.forEach((c) => {
+            const u = String(c?.url || '').trim().toLowerCase();
+            if (u) urls.add(u);
+          });
+        }
+        if (Array.isArray(f.subfolders)) f.subfolders.forEach(scanFolder);
+      };
+      (Array.isArray(vault) ? vault : []).forEach((cat) => {
+        if (Array.isArray(cat?.folders)) cat.folders.forEach(scanFolder);
+      });
+      window.__SF_ALL_CLIP_URLS__ = urls;
+    } catch {}
+  }, [vault]);
+
   const getChatRoomId = (idA, idB) => [idA, idB].sort().join('__');
 
   const getFollowersCount = (uid) => {
-    return Object.values(socialFollows).filter((list) => Array.isArray(list) && list.includes(uid)).length;
+    const real = Object.values(socialFollows).filter((list) => Array.isArray(list) && list.includes(uid)).length;
+    const isOwnerAcct = uid === 'owner_adyaan_aep' || String(uid || '').toLowerCase().includes('adyaan_aep') || (isOwner && uid === myProfileId);
+    return isOwnerAcct ? real + 200 : real;
   };
 
   const getFollowingCount = (uid) => {
@@ -5239,6 +5261,13 @@ const playIntroAudio = () => {
                       if (!q) return true;
                       return (u.name || '').toLowerCase().includes(q) || (u.handle || '').toLowerCase().includes(q);
                     })
+                    .sort((a, b) => {
+                      const aOwn = a.isOwner || a.id === 'owner_adyaan_aep' || String(a.handle || '').toLowerCase().includes('adyaan_aep');
+                      const bOwn = b.isOwner || b.id === 'owner_adyaan_aep' || String(b.handle || '').toLowerCase().includes('adyaan_aep');
+                      if (aOwn && !bOwn) return -1;
+                      if (!aOwn && bOwn) return 1;
+                      return 0;
+                    })
                     .slice(0, isOwner || showAllMembers || profileSearchQuery.trim() ? undefined : 10)
                     .map((u) => {
                       const isMe = u.id === myProfileId;
@@ -5638,7 +5667,13 @@ const playIntroAudio = () => {
                           setLikedReqIds(nextLiked);
                           try { localStorage.setItem('sf_liked_reqs_v1', JSON.stringify(nextLiked)); } catch {}
                           const updatedReqs = requests.map((r) =>
-                            r.id === req.id ? { ...r, likes: Math.max(0, (r.likes || 0) + (isLiked ? -1 : 1)) } : r
+                            r.id === req.id
+                              ? {
+                                  ...r,
+                                  likes: Math.max(0, (r.likes || 0) + (isLiked ? -1 : 1)),
+                                  ...(isOwner ? { ownerLiked: !isLiked } : {})
+                                }
+                              : r
                           );
                           setRequests(updatedReqs);
                           if (!isLiked) {
@@ -5654,6 +5689,12 @@ const playIntroAudio = () => {
                       >
                         <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-rose-400' : ''}`} /> {req.likes || 0} Like
                       </button>
+                      {req.ownerLiked && (
+                        <span className="inline-flex items-center gap-1 bg-red-600/15 border border-red-500/40 rounded-full px-2 py-0.5 text-[10px] font-black text-red-400" title="Liked by SceneFlix Owner">
+                          <img src="/icon-192.png" alt="SceneFlix" className="w-3.5 h-3.5 rounded-full object-cover" />
+                          <Heart className="w-2.5 h-2.5 fill-red-500 text-red-500" />
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => setOpenReqCommentsId(commentsOpen ? null : req.id)}
@@ -5743,7 +5784,7 @@ const playIntroAudio = () => {
               </div>
               <h3 className="text-base font-black text-white">SceneFlix • @adyaan_aep</h3>
               <p className="text-xs text-zinc-400 max-w-md mx-auto">
-                Official 4K Blu-Ray, IMAX & 60FPS Twixtor Scenepack Hub. Subscribe to our channels below.
+                Subscribe to our channels below.
               </p>
               {isOwner && (
                 <div className="pt-2 flex justify-center">
@@ -6679,19 +6720,7 @@ const playIntroAudio = () => {
                   })}
                 </div>
 
-                <div className="text-[10px] font-mono uppercase text-zinc-400 pt-1">Or Classic Emoji</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {['🎬', '⚡', '🔥', '👑', '💜', '🚀'].map((em) => (
-                    <button
-                      key={em}
-                      type="button"
-                      onClick={() => setProfileAvatar(em)}
-                      className={`px-2.5 py-1 rounded-lg border text-sm ${profileAvatar === em ? 'bg-red-600/25 border-red-500' : 'bg-black border-zinc-800'}`}
-                    >
-                      {em}
-                    </button>
-                  ))}
-                </div>
+
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <input
