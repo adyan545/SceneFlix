@@ -12,7 +12,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default {
   async fetch(request, env) {
-    if (env.ASSETS && !['/api/jarvis', '/api/clipfill'].includes(new URL(request.url).pathname)) return env.ASSETS.fetch(request);
+    if (env.ASSETS && !['/api/jarvis', '/api/clipfill', '/api/tts'].includes(new URL(request.url).pathname)) return env.ASSETS.fetch(request);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (request.method === 'GET') {
       if (!env.GEMINI_API_KEY) return json({ worker: 'ok', secret: 'GEMINI_API_KEY missing' });
@@ -41,6 +41,20 @@ export default {
         try { return json({ fields: JSON.parse(d.candidates[0].content.parts[0].text) }); } catch {}
       }
       return json({ error: 'AI is busy, please try again' }, 503);
+    }
+    if (request.method === 'POST' && new URL(request.url).pathname === '/api/tts') {
+      if (!env.GEMINI_API_KEY) return json({ error: 'GEMINI_API_KEY missing' }, 503);
+      const input = await request.json().catch(() => ({}));
+      const text = String(input.text || '').slice(0, 600);
+      const voice = ['Charon', 'Puck', 'Kore', 'Fenrir', 'Aoede'].includes(input.voice) ? input.voice : 'Charon';
+      if (!text) return json({ error: 'No text' }, 400);
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `${String(input.say || 'Say').slice(0, 100)}: ${text}` }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }),
+      });
+      const d = await r.json().catch(() => ({}));
+      const audio = d.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      return audio ? json({ audio }) : json({ error: d.error?.message || 'Voice unavailable' }, 503);
     }
     if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
     if (!env.GEMINI_API_KEY) return json({ error: 'JARVIS is not configured yet.' }, 503);
