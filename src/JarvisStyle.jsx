@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { getDatabase, ref, onValue, set } from 'firebase/database';
 
-// Real Gemini voices. `say` sets the speaking style.
+// Real Gemini voices.
 export const VOICES = [
-  { name: 'Jarvis', voice: 'Charon', say: 'Say in a calm, refined British AI butler voice' },
-  { name: 'Male', voice: 'Puck', say: 'Say in a friendly young man voice' },
-  { name: 'Female', voice: 'Kore', say: 'Say in a clear, warm woman voice' },
-  { name: 'Deep', voice: 'Fenrir', say: 'Say in a deep, powerful man voice' },
-  { name: 'Soft', voice: 'Aoede', say: 'Say in a soft, gentle woman voice' },
+  { name: 'Jarvis', voice: 'Charon' },
+  { name: 'Male', voice: 'Puck' },
+  { name: 'Female', voice: 'Kore' },
+  { name: 'Deep', voice: 'Fenrir' },
+  { name: 'Soft', voice: 'Aoede' },
 ];
 const API = (import.meta.env.VITE_JARVIS_API_URL || '/api/jarvis').replace(/jarvis\/?$/, 'tts');
 let player, turn = 0;
@@ -25,12 +25,17 @@ export async function speakJarvis(text, style, onFail) {
   const v = VOICES[style.voice] || VOICES[0];
   window.sfJarvisTalking = true;
   const done = () => { if (mine === turn) window.sfJarvisTalking = false; };
-  try {
-    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: String(text).slice(0, 600), voice: v.voice, say: v.say }) });
+  const clean = String(text).slice(0, 600);
+  const first = clean.match(/^.{15,160}?[.!?](\s|$)/s)?.[0] || clean;
+  const chunks = [first, clean.slice(first.length)].filter((c) => c.trim());
+  const fetchAudio = async (part) => {
+    const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(9000), body: JSON.stringify({ text: part, voice: v.voice }) });
     const data = await res.json();
     if (!data.audio) throw new Error(data.error);
-    if (mine !== turn) return;
-    const raw = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0));
+    return data.audio;
+  };
+  const playAudio = async (audio) => {
+    const raw = Uint8Array.from(atob(audio), (c) => c.charCodeAt(0));
     let parts = [raw];
     if (String.fromCharCode(...raw.slice(0, 4)) !== 'RIFF') {
       const h = new DataView(new ArrayBuffer(44));
@@ -41,13 +46,25 @@ export async function speakJarvis(text, style, onFail) {
       parts = [h.buffer, raw];
     }
     player = new Audio(URL.createObjectURL(new Blob(parts, { type: 'audio/wav' })));
-    player.onended = done;
     await player.play();
+    await new Promise((resolve) => { player.onended = resolve; player.onpause = resolve; });
+  };
+  let spoken = 0;
+  try {
+    const queue = chunks.map(fetchAudio);
+    queue.forEach((q) => q.catch(() => {}));
+    for (const next of queue) {
+      const audio = await next;
+      if (mine !== turn) return;
+      await playAudio(audio);
+      spoken += 1;
+    }
+    done();
   } catch {
     done();
     if (mine !== turn) return;
     onFail?.();
-    if (window.speechSynthesis) window.speechSynthesis.speak(new SpeechSynthesisUtterance(String(text)));
+    if (window.speechSynthesis) window.speechSynthesis.speak(new SpeechSynthesisUtterance(chunks.slice(spoken).join('')));
   }
 }
 

@@ -1317,6 +1317,8 @@ function ClipCard({ clip, isOwner, onEdit, onDelete, onDownload, onShareDm, onPr
 // ============================================================================
 // CRUD MODAL FOR ADDING / EDITING CATEGORIES, FOLDERS, CHARACTERS & CLIPS
 // ============================================================================
+const isTelegramLink = (v) => /(\bt\.me\b|\btelegram\.(me|dog|org)\b|^\s*tg:)/i.test(String(v || ''));
+
 function CrudFormModal({ modal, onClose, onSave }) {
   const { type, mode, item } = modal;
   const isClip = type === 'clip';
@@ -1832,22 +1834,20 @@ export default function App() {
       seen = JSON.parse(localStorage.getItem('sf_seen_updates') || '[]');
     } catch {}
     const fresh = APP_UPDATES.filter((n) => !seen.includes(n.id)).map((n) => ({ ...n, time: 'New', unread: true }));
-    const now = Date.now();
     return [...fresh, ...saved.filter((n) => !['u-1.23', 'u-1.24'].includes(n.id))]
-      .map((n) => ({ ...n, at: n.at || now }))
-      .filter((n) => now - n.at < 86400000)
+      .filter((n) => n.unread || !n.readAt || Date.now() - n.readAt < 300000)
       .slice(0, 30);
   });
   useEffect(() => {
     const tidy = () => setNotifications((list) => {
       const now = Date.now();
-      if (list.every((n) => n.at && now - n.at < 86400000)) return list;
-      return list.map((n) => ({ ...n, at: n.at || now })).filter((n) => now - n.at < 86400000);
+      if (list.every((n) => n.unread || (n.readAt && now - n.readAt < 300000))) return list;
+      return list.map((n) => (n.unread || n.readAt ? n : { ...n, readAt: now })).filter((n) => n.unread || now - n.readAt < 300000);
     });
     tidy();
-    const timer = setInterval(tidy, 60000);
+    const timer = setInterval(tidy, 15000);
     return () => clearInterval(timer);
-  }, [notifications.length]);
+  }, [notifications]);
   useEffect(() => {
     try {
       localStorage.setItem('sf_notifications', JSON.stringify(notifications.slice(0, 30)));
@@ -1871,7 +1871,23 @@ export default function App() {
   }, []);
   const [showProfileDrawer, setShowProfileDrawer] = useState(false);
   const [profileBio, setProfileBio] = useState('4K 60FPS Twixtor & Velocity Editor');
-  const [profileAvatar, setProfileAvatar] = useState('🎬');
+  const [profileAvatar, setProfileAvatar] = useState(() => { try { return localStorage.getItem('sf_pfp') || '🎬'; } catch { return '🎬'; } });
+  useEffect(() => {
+    if (profileAvatar === '🎬') return;
+    if (profileAvatar.startsWith('data:image') && profileAvatar.length > 200000) {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        const k = Math.min(1, 320 / Math.max(img.width, img.height));
+        c.width = img.width * k; c.height = img.height * k;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        setProfileAvatar(c.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = profileAvatar;
+      return;
+    }
+    try { localStorage.setItem('sf_pfp', profileAvatar); } catch {}
+  }, [profileAvatar]);
   const [followedUsers, setFollowedUsers] = useState(['@adyaan_aep']);
 
   const [uploadSubmissions, setUploadSubmissions] = useState([
@@ -3766,6 +3782,9 @@ const playIntroAudio = () => {
     >
       <FxBurst burst={burst} onDone={clearBurst} />
       <EntranceManager enabled={shieldEnabled && !dataSaverMode} choice={entranceChoice || globalEntrance || 'shield'} />
+      {tgVerified && profileAvatar === '🎬' && !showProfileDrawer && (
+        <button type="button" onClick={() => setShowProfileDrawer(true)} className="fixed left-1/2 -translate-x-1/2 bottom-24 z-40 px-4 py-2.5 rounded-full bg-red-600 text-white text-xs font-black shadow-lg whitespace-nowrap">📷 Add PFP first</button>
+      )}
       <header className="sticky top-0 z-40 bg-black/90 backdrop-blur-xl border-b border-zinc-900">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
           <button
@@ -4509,9 +4528,9 @@ const playIntroAudio = () => {
                             <Plus className="w-3.5 h-3.5" /> Character
                           </button>
                           )}
-                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.sub?.name || currentContext?.fol?.name, prefill })} />
+                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', charName: [currentContext?.fol, ...(currentContext?.subTrail || [])].filter(Boolean).slice(-2)[0]?.name, prefill })} />
                           <button
-                            onClick={() => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.sub?.name || currentContext?.fol?.name })}
+                            onClick={() => setCrudModal({ type: 'clip', mode: 'add', charName: [currentContext?.fol, ...(currentContext?.subTrail || [])].filter(Boolean).slice(-2)[0]?.name })}
                             className="bg-red-600 text-white text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"
                           >
                             <Plus className="w-3.5 h-3.5" /> Clip
@@ -4618,9 +4637,9 @@ const playIntroAudio = () => {
                               <Plus className="w-3.5 h-3.5" /> Folder
                             </button>
                           )}
-                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.sub?.name || currentContext?.fol?.name, prefill })} />
+                          <AiClipFill onFill={(prefill) => setCrudModal({ type: 'clip', mode: 'add', charName: [currentContext?.fol, ...(currentContext?.subTrail || [])].filter(Boolean).slice(-2)[0]?.name, prefill })} />
                           <button
-                            onClick={() => setCrudModal({ type: 'clip', mode: 'add', charName: currentContext?.sub?.name || currentContext?.fol?.name })}
+                            onClick={() => setCrudModal({ type: 'clip', mode: 'add', charName: [currentContext?.fol, ...(currentContext?.subTrail || [])].filter(Boolean).slice(-2)[0]?.name })}
                             className="bg-red-600 text-white text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"
                           >
                             <Plus className="w-3.5 h-3.5" /> Clip
@@ -7258,6 +7277,7 @@ const playIntroAudio = () => {
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!upPackName.trim() || !upPackLink.trim()) return;
+                if (!isOwner && isTelegramLink(upPackLink)) return;
                 const item = {
                   id: `upk-${Date.now()}`,
                   name: upPackName.trim(),
@@ -7320,6 +7340,7 @@ const playIntroAudio = () => {
                 placeholder="Scenepack Link (Telegram / Drive URL)"
                 className="w-full bg-black border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white"
               />
+              {!isOwner && isTelegramLink(upPackLink) && <p className="text-xs font-bold text-red-400">Telegram link not supported</p>}
               <div className="flex items-center justify-between bg-black border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs">
                 <span className="text-zinc-300 font-bold">Access Type</span>
                 <button
