@@ -21,7 +21,7 @@ import findPoster from './findPoster.js';
 import OwnerChats from './OwnerChats.jsx';
 import { APP_UPDATES } from './appUpdates.js';
 import { UIS, HIDDEN_UIS, UiHero, UiSettings, EditIdea, CharArt, FxBurst } from './uiPacks.jsx';
-import { OceanHero, OceanIcon, OCEAN_NAV, oceanKind } from './OceanUI.jsx';
+import { OceanHero, OceanIcon, OceanStoreHome, OCEAN_NAV, oceanKind } from './OceanUI.jsx';
 import { SceneFlixV19Suite } from './SceneFlixV19.jsx';
 import EntranceManager, { ENTRANCES, normalizeEntranceId } from './EntranceManager.jsx';
 import { checkOwnerPassword } from './secure.js';
@@ -4313,7 +4313,14 @@ const playIntroAudio = () => {
 
                 {navPath.length === 0 && (
                   <div className="space-y-3">
-                    {ui.id === 3 ? <OceanHero /> : ui.id ? <UiHero ui={ui} customTitle={homeTexts.heroTitle} customSub={homeTexts.heroSub} onMore={() => setActiveTab('advanced')} onPlay={() => { const firstCat = vault[0]; if (firstCat) setNavPath([firstCat.id]); }} isOwner={isOwner} saveGlobalAsset={(kind, id2, value) => cloudWrite(`sceneflix/globalUi/${kind}/${id2}`, value)} /> : (
+                    {ui.id === 3 ? (
+                      <OceanStoreHome
+                        vault={vault}
+                        onOpenPath={(p) => { if (Array.isArray(p) && p.length) setNavPath(p); }}
+                        onOpenTab={(t) => setActiveTab(t)}
+                        onQuickSearch={(q) => { if (typeof setSearchQuery === 'function') setSearchQuery(q); }}
+                      />
+                    ) : ui.id ? <UiHero ui={ui} customTitle={homeTexts.heroTitle} customSub={homeTexts.heroSub} onMore={() => setActiveTab('advanced')} onPlay={() => { const firstCat = vault[0]; if (firstCat) setNavPath([firstCat.id]); }} isOwner={isOwner} saveGlobalAsset={(kind, id2, value) => cloudWrite(`sceneflix/globalUi/${kind}/${id2}`, value)} /> : (
                     <div
                       className="sf-screenshot-hero relative overflow-hidden rounded-3xl border border-red-500/45 p-5 sm:p-7 min-h-[175px] flex items-center justify-between gap-4"
                       style={{

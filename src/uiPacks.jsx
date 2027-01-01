@@ -415,7 +415,7 @@ export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveG
       )}
 
       <div className="grid grid-cols-2 gap-2.5">
-        {UIS.filter((item) => !HIDDEN_UIS.includes(item.id)).map((item) => {
+        {UIS.filter((item) => !HIDDEN_UIS.includes(item.id)).map((item, idx) => {
           const active = uiId === item.id;
           return (
             <div
@@ -435,7 +435,7 @@ export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveG
                     }}
                   />
                   <span className="absolute bottom-1 left-1.5 text-[9px] font-black text-white bg-black/60 px-1.5 py-0.5 rounded">
-                    {item.id === 0 ? 'Default' : `#${item.id}`}
+                    {item.id === 0 ? 'Default' : `#${idx}`}
                   </span>
                 </div>
                 <p className="text-[11px] font-black text-white truncate">{item.name}</p>
