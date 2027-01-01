@@ -5532,7 +5532,8 @@ const playIntroAudio = () => {
             )}
             {communitySubTab === 'analytics' && isOwner && (
               <div className="space-y-3">
-                <div className="bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-500/30 rounded-2xl p-4">
+                                <OwnerChats chats={chatMessages} profiles={allDirectoryProfiles} />
+<div className="bg-gradient-to-r from-emerald-500/15 to-cyan-500/10 border border-emerald-500/30 rounded-2xl p-4">
                   <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-black text-white flex items-center gap-2"><BarChart3 className="w-4 h-4 text-emerald-400" /> SceneFlix App Analytics</h3><span className="text-[9px] font-mono text-emerald-300">LIVE FIREBASE DATA</span></div>
                   <p className="text-[10px] text-zinc-400 mt-1">Unique installations are counted using a persistent device ID. One device is counted once.</p>
                 </div>
@@ -5550,7 +5551,6 @@ const playIntroAudio = () => {
                 </div>
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4"><h4 className="text-xs font-black text-white mb-3">Most Viewed Categories</h4>{Object.entries(analyticsSummary.categories || {}).sort((a,b)=>b[1]-a[1]).slice(0,8).length ? Object.entries(analyticsSummary.categories || {}).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([name,count])=><div key={name} className="flex items-center gap-3 py-1.5"><span className="text-[11px] text-zinc-300 flex-1 truncate">{name}</span><div className="w-1/2 h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div className="h-full bg-emerald-400 rounded-full" style={{width:`${Math.max(3, count / Math.max(1, ...Object.values(analyticsSummary.categories || {})) * 100)}%`}} /></div><b className="text-[10px] text-emerald-300 w-8 text-right">{count}</b></div>) : <p className="text-[11px] text-zinc-500">Category views will appear as users browse.</p>}</div>
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2"><div className="flex items-center justify-between"><h4 className="text-xs font-black text-white">All Tracked Users</h4><span className="text-[10px] text-zinc-500">{rankedUsers.length} installations</span></div><div className="overflow-x-auto"><table className="w-full text-left text-[10px]"><thead className="text-zinc-500 uppercase"><tr><th className="py-2 pr-2">User</th><th className="py-2 pr-2">Device</th><th className="py-2 pr-2">Minutes</th><th className="py-2 pr-2">Downloads</th><th className="py-2">Last Seen</th></tr></thead><tbody className="divide-y divide-zinc-900">{rankedUsers.map(u=><tr key={u.id}><td className="py-2 pr-2"><b className="text-white">{u.name}</b><div className="text-zinc-500">{u.handle}</div></td><td className="py-2 pr-2 text-zinc-300">{u.device}</td><td className="py-2 pr-2 text-zinc-300">{u.minutes}</td><td className="py-2 pr-2 text-zinc-300">{u.downloads}</td><td className="py-2 text-zinc-400">{u.lastSeen ? new Date(u.lastSeen).toLocaleString() : '—'}</td></tr>)}</tbody></table></div></div>
-                <OwnerChats chats={chatMessages} profiles={allDirectoryProfiles} />
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 text-[11px] text-zinc-400">
                   <h4 className="text-xs font-black text-white">Live User Activity</h4>
                   <p className="break-all">Your Firebase UID: {analyticsAuthUid || 'Sign-in failed: enable Anonymous Auth'}</p>
@@ -6827,7 +6827,7 @@ const playIntroAudio = () => {
       {activeChatUser && (
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl overflow-hidden flex flex-col max-h-[85vh]">
-            <p className="px-4 py-1.5 text-[10px] text-center text-amber-300 bg-amber-950/40">🛡 The app owner can read chats for safety. Do not share private information.</p>
+            
             <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between gap-2 bg-black">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center text-base shrink-0">

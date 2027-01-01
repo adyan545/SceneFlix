@@ -1,5 +1,7 @@
 // Add one entry here for every new feature. Each user sees it once in the bell.
 export const APP_UPDATES = [
+  { id: 'u-1.35', text: 'Update 1.35: Chat History moved to the top of Analytics.' },
+  { id: 'u-1.34', text: 'Update 1.34: people who message you now appear at the top.' },
   { id: 'u-1.33', text: 'Update 1.33: ask Jarvis to find things for you, for example "Find Walter White".' },
   { id: 'u-1.29', text: 'Update 1.29: new multiplayer games. Carrom, Chess, Car Racing, Bike Racing and Pool.' },
   { id: 'u-1.28', text: 'Update 1.28: faster Jarvis replies, a profile photo reminder, and read notifications now clear after 5 minutes.' },
