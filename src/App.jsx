@@ -1319,6 +1319,9 @@ function ClipCard({ clip, isOwner, onEdit, onDelete, onDownload, onShareDm, onPr
 // ============================================================================
 const isTelegramLink = (v) => /(\bt\.me\b|\btelegram\.(me|dog|org)\b|^\s*tg:)/i.test(String(v || ''));
 
+const isReservedName = (v) => /adya+n/i.test(String(v || '').replace(/[^a-z]/gi, ''));
+const isExtraOwner = (p) => p?.id !== 'u-owner-adyaan' && (isReservedName(p?.name) || isReservedName(p?.handle));
+
 function CrudFormModal({ modal, onClose, onSave }) {
   const { type, mode, item } = modal;
   const isClip = type === 'clip';
@@ -1397,8 +1400,13 @@ function CrudFormModal({ modal, onClose, onSave }) {
     if (compressed) setLogoUrl(compressed);
   };
 
+  const linkKey = String(url || '').trim().toLowerCase();
+  const isDuplicateLink = modal.type === 'clip' && !!linkKey && linkKey !== 'https://t.me/adyaan_aep'
+    && linkKey !== String(item?.url || '').trim().toLowerCase() && !!window.__SF_ALL_CLIP_URLS__?.has(linkKey);
+
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (isDuplicateLink) return;
     if (isSocial) {
       if (!socialTitle.trim() || !socialUrl.trim()) return;
       onSave({
@@ -1529,6 +1537,7 @@ function CrudFormModal({ modal, onClose, onSave }) {
                 placeholder="Telegram / Drive Download Link"
                 className="w-full bg-black border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white"
               />
+              {isDuplicateLink && <p className="mt-1 text-xs font-bold text-red-400">Already uploaded: this link is already in the vault</p>}
             </>
           ) : (
             <>
@@ -1788,7 +1797,7 @@ export default function App() {
   const [apkGateCountdown, setApkGateCountdown] = useState(0);
   const [apkGateError, setApkGateError] = useState('');
 
-  const [userAlias, setUserAlias] = useState(() => {
+  const [rawUserAlias, setUserAlias] = useState(() => {
     try {
       return localStorage.getItem('adyaan_user_alias') || 'Editor';
     } catch {
@@ -1988,7 +1997,7 @@ export default function App() {
   const [jarvisInput, setJarvisInput] = useState('');
   const [jarvisBusy, setJarvisBusy] = useState(false);
   const [jarvisListening, setJarvisListening] = useState(false);
-  const [jarvisMessages, setJarvisMessages] = useState([{ role: 'assistant', content: "Hello, I'm JARVIS. Welcome to SceneFlix. How may I assist you today?" }]);
+  const [jarvisMessages, setJarvisMessages] = useState([{ role: 'assistant', content: "Hello, I'm JARVIS. Welcome to SceneFlix. How may I assist you today? You can also ask me to find things for you. For example, say 'Find Walter White' or 'Open Gojo'." }]);
   const jarvisRecognitionRef = useRef(null);
   useEffect(() => {
     const openJarvis = () => { setShowJarvis(true); if (jarvisMessages.length === 1) jarvisSpeak("Hello, I'm JARVIS. Welcome to SceneFlix."); };
@@ -2074,7 +2083,7 @@ export default function App() {
   // ============================================================================
   // INSTAGRAM-STYLE PROFILES, FOLLOWERS/FOLLOWING & 1-ON-1 CHAT (FIREBASE)
   // ============================================================================
-  const [userHandle, setUserHandle] = useState(() => {
+  const [rawUserHandle, setUserHandle] = useState(() => {
     try {
       const saved = localStorage.getItem('sf_user_handle_v1');
       if (saved) return saved;
@@ -2085,6 +2094,9 @@ export default function App() {
       return '@editor';
     }
   });
+  // "Adyaan" is reserved for the owner.
+  const userAlias = !isOwner && isReservedName(rawUserAlias) ? 'Editor' : rawUserAlias;
+  const userHandle = !isOwner && isReservedName(rawUserHandle) ? '@member_' + getSceneFlixInstallId().slice(-6).replace(/[^a-z0-9]/gi, '') : rawUserHandle;
   const [socialProfiles, setSocialProfiles] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('sf_social_profiles_v1') || '[]');
@@ -2630,6 +2642,13 @@ export default function App() {
     } catch {}
   };
 
+  useEffect(() => {
+    if (isOwner || !isReservedName(rawUserAlias)) return;
+    setCopyToast('The name Adyaan is reserved for the owner');
+    const t = setTimeout(() => setCopyToast(''), 3000);
+    return () => clearTimeout(t);
+  }, [rawUserAlias, isOwner]);
+
   const allDirectoryProfiles = useMemo(() => {
     const map = new Map();
     socialProfiles.forEach((p) => {
@@ -2662,7 +2681,9 @@ export default function App() {
         verified: isOwner
       });
     }
-    return Array.from(map.values());
+    if (!map.has('u-owner-adyaan')) map.set('u-owner-adyaan', { id: 'u-owner-adyaan', bio: 'SceneFlix Owner', avatar: '🎬' });
+    map.set('u-owner-adyaan', { ...map.get('u-owner-adyaan'), name: 'adyaan_aep', handle: '@adyaan_aep', role: 'Owner', verified: true });
+    return Array.from(map.values()).filter((p) => !isExtraOwner(p));
   }, [socialProfiles, analyticsUsers, myProfileId, isOwner, userAlias, userHandle, profileBio, profileAvatar]);
 
 
@@ -3166,10 +3187,10 @@ const playIntroAudio = () => {
   const jarvisRunCommand = (prompt) => {
     const raw = String(prompt || '').trim();
     const lower = raw.toLowerCase();
-    const openIntent = /\b(open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo)\b/.test(lower);
+    const openIntent = /\b(open|show|go to|take me to|find|search|dhundho|dhundo|play|launch|kholo|dikhao|chalo)\b/.test(lower);
     if (!openIntent) return null;
-    const destinationText = lower.replace(/\b(please|jarvis|open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo|the|a|an|scenepacks?|category|folder)\b/g, ' ').replace(/\s+/g, ' ').trim();
-    const found = jarvisFindDestination(destinationText) || jarvisFindDestination(raw.replace(/\b(open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo|please|jarvis)\b/gi, '').trim());
+    const destinationText = lower.replace(/\b(please|jarvis|open|show|go to|take me to|find|search|dhundho|dhundo|play|launch|kholo|dikhao|chalo|the|a|an|scenepacks?|category|folder)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    const found = jarvisFindDestination(destinationText) || jarvisFindDestination(raw.replace(/\b(open|show|go to|take me to|find|search|dhundho|dhundo|play|launch|kholo|dikhao|chalo|please|jarvis)\b/gi, '').trim());
     // If a spoken destination is not in the local index, let the AI understand
     // the full request instead of prematurely replying with a navigation error.
     if (!found) return null;
@@ -3211,7 +3232,7 @@ const playIntroAudio = () => {
               ? 'Hello! I am here. What would you like to talk about?'
               : /who are you|your name/i.test(lowerPrompt)
                 ? "I'm JARVIS, your personal assistant inside SceneFlix. I can help you explore the app and answer your questions."
-                : /open|show|go to|take me to|find|play|launch|kholo|dikhao|chalo/i.test(lowerPrompt)
+                : /open|show|go to|take me to|find|search|dhundho|dhundo|play|launch|kholo|dikhao|chalo/i.test(lowerPrompt)
                   ? `I couldn't find that exact name in the current SceneFlix library. Try the category, folder, or scenepack name as it appears in the app.`
                   : "I'd be happy to help with that. My extended knowledge is temporarily unavailable, but I can still guide you through SceneFlix. Ask me about the app or tell me what you'd like to open.";
         setJarvisMessages((m) => [...m, { role: 'assistant', content: reply }]);
@@ -3606,7 +3627,7 @@ const playIntroAudio = () => {
       const minutes = Number(p.minutes || 0), downloads = Number(p.downloads || 0);
       rows.set(p.id, { id: p.id, profileId: p.id, name: p.name, handle: p.handle, role: p.role || 'Member', minutes, downloads, streak: 0, xp: minutes * 3 + downloads * 25, lastSeen: 0, firstSeen: 0, sessions: 0, device: 'Unknown' });
     });
-    return Array.from(rows.values()).sort((a, b) => (b.xp - a.xp) || (b.lastSeen - a.lastSeen));
+    return Array.from(rows.values()).filter((u) => !isExtraOwner({ ...u, id: u.profileId })).sort((a, b) => (b.xp - a.xp) || (b.lastSeen - a.lastSeen));
   }, [analyticsUsers, allDirectoryProfiles]);
 
   const analyticsSummary = useMemo(() => {

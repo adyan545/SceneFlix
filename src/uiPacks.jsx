@@ -136,7 +136,7 @@ export function UiHero({ ui, onSelectCategory, customTitle, customSub, glassMode
         isOwner && typeof saveGlobalAsset === 'function' && (
           <div className="absolute z-30 top-2 right-2 flex gap-1.5">
             <label className="cursor-pointer text-[10px] font-bold text-white bg-black/60 border border-white/25 backdrop-blur-md rounded-full px-2.5 py-1">
-              Change Hero
+              🖼 Change Banner
               <input
                 type="file"
                 accept="image/*"
@@ -212,7 +212,7 @@ export function UiHero({ ui, onSelectCategory, customTitle, customSub, glassMode
             <span className="w-6 h-6 rounded-full bg-violet-500/60 border border-violet-300/70 flex items-center justify-center text-[12px]">&#8250;</span>
           </button>
         </div>
-        <div className="absolute z-30 bottom-2 right-3">{ownerCtl(1)}</div>
+        <div className="absolute z-30 inset-x-0 top-7 h-10">{ownerCtl(1)}</div>
       </div>
     );
   }

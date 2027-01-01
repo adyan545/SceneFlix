@@ -1,5 +1,6 @@
 // Add one entry here for every new feature. Each user sees it once in the bell.
 export const APP_UPDATES = [
+  { id: 'u-1.33', text: 'Update 1.33: ask Jarvis to find things for you, for example "Find Walter White".' },
   { id: 'u-1.29', text: 'Update 1.29: new multiplayer games. Carrom, Chess, Car Racing, Bike Racing and Pool.' },
   { id: 'u-1.28', text: 'Update 1.28: faster Jarvis replies, a profile photo reminder, and read notifications now clear after 5 minutes.' },
   { id: 'u-1.27', text: 'Update 1.27: new Jarvis voices and animated backgrounds, and Advanced tools now open right where you tap.' },
