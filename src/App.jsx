@@ -17,6 +17,8 @@ import AiClipFill from './AiClipFill.jsx';
 import { useJarvisStyle, JarvisSettings, speakJarvis, stopVoice } from './JarvisStyle.jsx';
 import JarvisHud from './JarvisHud.jsx';
 import AdvGrid from './AdvGrid.jsx';
+import findPoster from './findPoster.js';
+import OwnerChats from './OwnerChats.jsx';
 import { APP_UPDATES } from './appUpdates.js';
 import { UIS, HIDDEN_UIS, UiHero, UiSettings, EditIdea, CharArt, FxBurst } from './uiPacks.jsx';
 import { OceanHero, OceanIcon, OCEAN_NAV, oceanKind } from './OceanUI.jsx';
@@ -1400,6 +1402,8 @@ function CrudFormModal({ modal, onClose, onSave }) {
     if (compressed) setLogoUrl(compressed);
   };
 
+  const [finding, setFinding] = useState(false);
+  const findingRef = useRef(false);
   const linkKey = String(url || '').trim().toLowerCase();
   const isDuplicateLink = modal.type === 'clip' && !!linkKey && linkKey !== 'https://t.me/adyaan_aep'
     && linkKey !== String(item?.url || '').trim().toLowerCase() && !!window.__SF_ALL_CLIP_URLS__?.has(linkKey);
@@ -1423,7 +1427,12 @@ function CrudFormModal({ modal, onClose, onSave }) {
       onSave({ name, icon, logoUrl, tag, description, aura });
     } else {
       if (!name.trim()) return;
-      onSave({ name, badgeText, logoUrl, tag, description, aura });
+      if (modal.mode !== 'add' || logoUrl) { onSave({ name, badgeText, logoUrl, tag, description, aura }); return; }
+      if (findingRef.current) return;
+      findingRef.current = true;
+      setFinding(true);
+      findPoster(name, { catName: modal.catName, showName: modal.showName })
+        .then((found) => onSave({ name, badgeText, logoUrl: found, tag, description, aura }));
     }
   };
 
@@ -1440,6 +1449,7 @@ function CrudFormModal({ modal, onClose, onSave }) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
+              {finding && <p className="text-xs font-bold text-cyan-300">Finding the picture…</p>}
           {isSocial ? (
             <>
               <input
@@ -2335,7 +2345,7 @@ export default function App() {
             if (u) urls.add(u);
           });
         }
-        if (Array.isArray(f.subfolders)) f.subfolders.forEach(scanFolder);
+        if (Array.isArray(f.subFolders)) f.subFolders.forEach(scanFolder);
       };
       (Array.isArray(vault) ? vault : []).forEach((cat) => {
         if (Array.isArray(cat?.folders)) cat.folders.forEach(scanFolder);
@@ -2648,6 +2658,12 @@ export default function App() {
     const t = setTimeout(() => setCopyToast(''), 3000);
     return () => clearTimeout(t);
   }, [rawUserAlias, isOwner]);
+
+  const lastMessageFrom = (id) => {
+    const list = chatMessages[[myProfileId, id].sort().join('__')];
+    const msgs = Array.isArray(list) ? list : [];
+    return Math.max(0, ...msgs.filter((m) => m.senderId !== myProfileId).map((m) => m.ts || 0));
+  };
 
   const allDirectoryProfiles = useMemo(() => {
     const map = new Map();
@@ -4516,7 +4532,7 @@ const playIntroAudio = () => {
                         <button type="button" onClick={() => { setShowCategorySearch((v) => !v); setCategorySearchQuery(''); }} className="p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300" title="Search folders and characters"><Search className="w-3.5 h-3.5" /></button>
                         {isOwner && (
                         <button
-                          onClick={() => setCrudModal({ type: 'folder', mode: 'add' })}
+                          onClick={() => setCrudModal({ type: 'folder', mode: 'add', catName: currentContext?.cat?.name })}
                           className="bg-red-600 hover:bg-red-500 text-white text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" /> Folder
@@ -4589,7 +4605,7 @@ const playIntroAudio = () => {
                         <div className="flex items-center gap-2">
                           {isOwner && (
                           <button
-                            onClick={() => setCrudModal({ type: 'subfolder', mode: 'add' })}
+                            onClick={() => setCrudModal({ type: 'subfolder', mode: 'add', catName: currentContext?.cat?.name, showName: currentContext?.fol?.name })}
                             className="bg-zinc-900 border border-zinc-700 text-cyan-300 text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"
                           >
                             <Plus className="w-3.5 h-3.5" /> Character
@@ -4698,7 +4714,7 @@ const playIntroAudio = () => {
                         <div className="flex items-center gap-2">
                           {isOwner && (
                             <button
-                              onClick={() => setCrudModal({ type: 'subfolder', mode: 'add' })}
+                              onClick={() => setCrudModal({ type: 'subfolder', mode: 'add', catName: currentContext?.cat?.name, showName: currentContext?.fol?.name })}
                               className="bg-zinc-900 border border-zinc-700 text-cyan-300 text-xs font-black px-3 py-2 rounded-xl flex items-center gap-1"
                             >
                               <Plus className="w-3.5 h-3.5" /> Folder
@@ -5289,6 +5305,7 @@ const playIntroAudio = () => {
                       if (!aOwn && bOwn) return 1;
                       return 0;
                     })
+                    .sort((a, b) => lastMessageFrom(b.id) - lastMessageFrom(a.id))
                     .slice(0, isOwner || showAllMembers || profileSearchQuery.trim() ? undefined : 10)
                     .map((u) => {
                       const isMe = u.id === myProfileId;
@@ -5533,6 +5550,7 @@ const playIntroAudio = () => {
                 </div>
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4"><h4 className="text-xs font-black text-white mb-3">Most Viewed Categories</h4>{Object.entries(analyticsSummary.categories || {}).sort((a,b)=>b[1]-a[1]).slice(0,8).length ? Object.entries(analyticsSummary.categories || {}).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([name,count])=><div key={name} className="flex items-center gap-3 py-1.5"><span className="text-[11px] text-zinc-300 flex-1 truncate">{name}</span><div className="w-1/2 h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div className="h-full bg-emerald-400 rounded-full" style={{width:`${Math.max(3, count / Math.max(1, ...Object.values(analyticsSummary.categories || {})) * 100)}%`}} /></div><b className="text-[10px] text-emerald-300 w-8 text-right">{count}</b></div>) : <p className="text-[11px] text-zinc-500">Category views will appear as users browse.</p>}</div>
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2"><div className="flex items-center justify-between"><h4 className="text-xs font-black text-white">All Tracked Users</h4><span className="text-[10px] text-zinc-500">{rankedUsers.length} installations</span></div><div className="overflow-x-auto"><table className="w-full text-left text-[10px]"><thead className="text-zinc-500 uppercase"><tr><th className="py-2 pr-2">User</th><th className="py-2 pr-2">Device</th><th className="py-2 pr-2">Minutes</th><th className="py-2 pr-2">Downloads</th><th className="py-2">Last Seen</th></tr></thead><tbody className="divide-y divide-zinc-900">{rankedUsers.map(u=><tr key={u.id}><td className="py-2 pr-2"><b className="text-white">{u.name}</b><div className="text-zinc-500">{u.handle}</div></td><td className="py-2 pr-2 text-zinc-300">{u.device}</td><td className="py-2 pr-2 text-zinc-300">{u.minutes}</td><td className="py-2 pr-2 text-zinc-300">{u.downloads}</td><td className="py-2 text-zinc-400">{u.lastSeen ? new Date(u.lastSeen).toLocaleString() : '—'}</td></tr>)}</tbody></table></div></div>
+                <OwnerChats chats={chatMessages} profiles={allDirectoryProfiles} />
                 <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-4 space-y-2 text-[11px] text-zinc-400">
                   <h4 className="text-xs font-black text-white">Live User Activity</h4>
                   <p className="break-all">Your Firebase UID: {analyticsAuthUid || 'Sign-in failed: enable Anonymous Auth'}</p>
@@ -6809,6 +6827,7 @@ const playIntroAudio = () => {
       {activeChatUser && (
         <div className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl overflow-hidden flex flex-col max-h-[85vh]">
+            <p className="px-4 py-1.5 text-[10px] text-center text-amber-300 bg-amber-950/40">🛡 The app owner can read chats for safety. Do not share private information.</p>
             <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between gap-2 bg-black">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center text-base shrink-0">
