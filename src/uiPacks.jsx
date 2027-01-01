@@ -14,7 +14,6 @@ export const UIS = [
   { id: 0, name: 'Original', a: '#ef4444', b: '#09090b', solid: '#dc2626', title: 'Download • Edit • Enjoy', sub: M, cats: 'quad', art: 'crimson' },
   { id: 1, name: 'Midnight Bento', ch: 'bento', a: '#a855f7', b: '#1e0b3d', solid: '#7c3aed', title: 'Welcome to SceneFlix', sub: 'Neon Glass Edition', cats: 'tiles', art: 'ring' },
   { id: 2, name: 'Sunrise Blaze', ch: 'sunrise', a: '#fb7185', b: '#4a1a0a', solid: '#f43f5e', title: 'Download \u2022 Edit \u2022 Enjoy', sub: 'Warm Sunrise Edition', cats: 'tiles', art: 'moon' },
-  { id: 3, name: 'Ocean Depth', ch: 'ocean', a: '#22d3ee', b: '#083344', solid: '#0891b2', title: 'Download \u2022 Edit \u2022 Enjoy', sub: 'Deep Sea Wave Edition', cats: 'quad', art: 'beam' },
   { id: 4, name: 'Forest Mist', ch: 'forest', a: '#4ade80', b: '#052e16', solid: '#16a34a', title: 'Download \u2022 Edit \u2022 Enjoy', sub: 'Misty Woods Edition', cats: 'tiles', art: 'slash' },
   { id: 5, name: 'Blossom Night', ch: 'blossom', a: '#f9a8d4', b: '#3b0a24', solid: '#ec4899', title: 'Download \u2022 Edit \u2022 Enjoy', sub: 'Cherry Blossom Edition', cats: 'circles', art: 'moon' },
   { id: 6, name: 'Carbon Racer', ch: 'carbon', a: '#f43f5e', b: '#18181b', solid: '#e11d48', title: 'Download \u2022 Edit \u2022 Enjoy', sub: 'Carbon Fiber Speed Edition', cats: 'posters', art: 'deck' },
@@ -76,7 +75,6 @@ export function CharArt({ ch, className = 'w-full h-full' }) {
     scarlet: ['#ef4444', '#991b1b', '#050000'],
     bento: ['#818cf8', '#3730a3', '#0b0b24'],
     sunrise: ['#fb7185', '#c2410c', '#1a0805'],
-    ocean: ['#22d3ee', '#0e7490', '#021a22'],
     forest: ['#4ade80', '#166534', '#02120a'],
     blossom: ['#f9a8d4', '#be185d', '#14040c'],
     carbon: ['#f43f5e', '#3f3f46', '#09090b'],
@@ -415,7 +413,7 @@ export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveG
       )}
 
       <div className="grid grid-cols-2 gap-2.5">
-        {UIS.filter((item) => !HIDDEN_UIS.includes(item.id)).map((item) => {
+        {UIS.filter((item) => !HIDDEN_UIS.includes(item.id)).map((item, idx) => {
           const active = uiId === item.id;
           return (
             <div
@@ -435,7 +433,7 @@ export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveG
                     }}
                   />
                   <span className="absolute bottom-1 left-1.5 text-[9px] font-black text-white bg-black/60 px-1.5 py-0.5 rounded">
-                    {item.id === 0 ? 'Default' : `#${item.id}`}
+                    {item.id === 0 ? 'Default' : `#${idx}`}
                   </span>
                 </div>
                 <p className="text-[11px] font-black text-white truncate">{item.name}</p>
