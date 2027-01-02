@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getDatabase, ref, onValue, set } from 'firebase/database';
+import { getDatabase, ref, onValue, set, get, update } from 'firebase/database';
 import { getAuth, signInAnonymously } from 'firebase/auth';
 import {
   Film, Folder, Sparkles, Search, Shield, Plus, Trash2, Edit3,
@@ -2173,7 +2173,6 @@ export default function App() {
   const [newPollQ, setNewPollQ] = useState('');
   const [newPollOpts, setNewPollOpts] = useState('');
 
-  const [onlineUsersMap, setOnlineUsersMap] = useState({});
   const [lastReadChats, setLastReadChats] = useState(() => {
     try { return JSON.parse(localStorage.getItem('sf_last_read_chats_v1') || '{}'); } catch { return {}; }
   });
@@ -2355,6 +2354,18 @@ export default function App() {
 
   const getChatRoomId = (idA, idB) => [idA, idB].sort().join('__');
 
+  // Writes a room's messages, plus a cheap index entry for each participant
+  // so a user's device only ever has to download its own conversations,
+  // not the whole app's chat history.
+  const writeChatRoom = async (roomId, messages) => {
+    const [idA, idB] = roomId.split('__');
+    await update(ref(db), {
+      [`sceneflix/chats/${roomId}`]: messages,
+      [`sceneflix/chatRooms/${idA}/${roomId}`]: true,
+      [`sceneflix/chatRooms/${idB}/${roomId}`]: true,
+    });
+  };
+
   const getFollowersCount = (uid) => {
     const real = Object.values(socialFollows).filter((list) => Array.isArray(list) && list.includes(uid)).length;
     const isOwnerAcct = uid === 'owner_adyaan_aep' || String(uid || '').toLowerCase().includes('adyaan_aep') || (isOwner && uid === myProfileId);
@@ -2410,16 +2421,16 @@ export default function App() {
     } catch {}
   };
 
-  // Presence heartbeat (marks current user online in Firebase)
+  // Only the owner's device downloads everyone's analytics. A normal user's
+  // phone never fetches this (it's not even visible to them).
   useEffect(() => {
-    if (!tgVerified || !myProfileId) return;
-    const ping = () => {
-      try { set(ref(db, `sceneflix/presence/${myProfileId}`), Date.now()); } catch {}
-    };
-    ping();
-    const iv = setInterval(ping, 30000);
-    return () => clearInterval(iv);
-  }, [tgVerified, myProfileId]);
+    if (!isOwner) { setAnalyticsUsers({}); return; }
+    const unsub = onValue(ref(db, 'sceneflix/analytics/users'), (snap) => {
+      const val = snap.exists() ? snap.val() : {};
+      setAnalyticsUsers(val && typeof val === 'object' ? val : {});
+    });
+    return () => unsub();
+  }, [isOwner]);
 
   // Analytics heartbeat: one durable record per installation, with daily
   // activity, session/last-seen data and usage minutes in Firebase.
@@ -2458,12 +2469,6 @@ export default function App() {
     const iv = setInterval(pingAnalytics, 60000);
     return () => clearInterval(iv);
   }, [tgVerified, analyticsAuthUid, myProfileId, isOwner, userAlias, userHandle, userStats.downloads]);
-
-  const isUserOnline = (uid) => {
-    if (uid === myProfileId) return true;
-    const lastSeen = onlineUsersMap[uid];
-    return typeof lastSeen === 'number' && Date.now() - lastSeen < 120000;
-  };
 
   const getUnreadCountForUser = (otherUid) => {
     const roomId = getChatRoomId(myProfileId, otherUid);
@@ -2534,7 +2539,7 @@ export default function App() {
     openChatWithUser(targetUser);
     try {
       localStorage.setItem('sf_chat_messages_v1', JSON.stringify(nextChats));
-      await set(ref(db, `sceneflix/chats/${roomId}`), nextChats[roomId]);
+      await writeChatRoom(roomId, nextChats[roomId]);
     } catch {}
   };
 
@@ -2614,7 +2619,7 @@ export default function App() {
     setReactPickerMsgId(null);
     try {
       localStorage.setItem('sf_chat_messages_v1', JSON.stringify(nextChats));
-      await set(ref(db, `sceneflix/chats/${roomId}`), updated);
+      await writeChatRoom(roomId, updated);
     } catch {}
   };
 
@@ -2647,7 +2652,7 @@ export default function App() {
     setChatInputText('');
     try {
       localStorage.setItem('sf_chat_messages_v1', JSON.stringify(nextChats));
-      await set(ref(db, `sceneflix/chats/${roomId}`), nextChats[roomId]);
+      await writeChatRoom(roomId, nextChats[roomId]);
     } catch {}
   };
 
@@ -2657,6 +2662,40 @@ export default function App() {
     const t = setTimeout(() => setCopyToast(''), 3000);
     return () => clearTimeout(t);
   }, [rawUserAlias, isOwner]);
+
+  // A user's device only subscribes to its own conversations (via a small
+  // per-user room index), so it never downloads anyone else's chats.
+  useEffect(() => {
+    if (!tgVerified || !myProfileId) return undefined;
+    const subs = {};
+    const unsubIndex = onValue(ref(db, `sceneflix/chatRooms/${myProfileId}`), (snap) => {
+      const roomIds = snap.exists() ? Object.keys(snap.val() || {}) : [];
+      Object.keys(subs).forEach((id) => { if (!roomIds.includes(id)) { subs[id](); delete subs[id]; } });
+      roomIds.forEach((roomId) => {
+        if (subs[roomId]) return;
+        subs[roomId] = onValue(ref(db, `sceneflix/chats/${roomId}`), (s2) => {
+          const msgs = s2.exists() ? s2.val() : [];
+          setChatMessages((prev) => {
+            const next = { ...prev, [roomId]: Array.isArray(msgs) ? msgs : [] };
+            try { localStorage.setItem('sf_chat_messages_v1', JSON.stringify(next)); } catch {}
+            return next;
+          });
+        });
+      });
+    });
+    return () => { unsubIndex(); Object.values(subs).forEach((u) => u()); };
+  }, [tgVerified, myProfileId]);
+
+  // The owner's moderation view (Chat History in Analytics) loads every
+  // conversation, but only while that panel is actually open.
+  useEffect(() => {
+    if (!isOwner || communitySubTab !== 'analytics') return undefined;
+    const unsub = onValue(ref(db, 'sceneflix/chats'), (snap) => {
+      const val = snap.exists() ? snap.val() : {};
+      if (val && typeof val === 'object') setChatMessages((prev) => ({ ...prev, ...val }));
+    });
+    return () => unsub();
+  }, [isOwner, communitySubTab]);
 
   const lastMessageFrom = (id) => {
     const list = chatMessages[[myProfileId, id].sort().join('__')];
@@ -2704,18 +2743,6 @@ export default function App() {
 
 
   useEffect(() => {
-    const unsubVault = onValue(ref(db, 'sceneflix/vault'), (snap) => {
-      if (snap.exists() && !hasUnsavedRef.current && !isSavingVaultRef.current) {
-        const norm = normalizeVault(snap.val());
-        if (norm.length > 0) {
-          setVault(norm);
-          try {
-            localStorage.setItem('sceneflix_vault_v4', JSON.stringify(norm));
-          } catch {}
-        }
-      }
-    });
-
     const unsubSocials = onValue(ref(db, 'sceneflix/socials'), (snap) => {
       if (snap.exists() && !hasUnsavedChanges) {
         const val = snap.val();
@@ -2776,16 +2803,6 @@ export default function App() {
         setSocialFollows(val);
         try {
           localStorage.setItem('sf_social_follows_v1', JSON.stringify(val));
-        } catch {}
-      }
-    });
-
-    const unsubChats = onValue(ref(db, 'sceneflix/chats'), (snap) => {
-      if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
-        const val = snap.val();
-        setChatMessages(val);
-        try {
-          localStorage.setItem('sf_chat_messages_v1', JSON.stringify(val));
         } catch {}
       }
     });
@@ -2889,31 +2906,16 @@ export default function App() {
         try { localStorage.setItem('sf_drop_target_v1', JSON.stringify(snap.val())); } catch {}
       }
     });
-    const unsubPresence = onValue(ref(db, 'sceneflix/presence'), (snap) => {
-      if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
-        setOnlineUsersMap(snap.val());
-      }
-    });
-
-    const unsubAnalyticsUsers = onValue(ref(db, 'sceneflix/analytics/users'), (snap) => {
-      const val = snap.exists() ? snap.val() : {};
-      setAnalyticsUsers(val && typeof val === 'object' ? val : {});
-    });
-
     return () => {
-      unsubAnalyticsUsers();
-      unsubVault();
       unsubSocials();
       unsubRequests();
       unsubPendingPacks();
       unsubPosts();
       unsubProfiles();
       unsubFollows();
-      unsubChats();
       unsubPresets();
       unsubPolls();
       unsubBadges();
-      unsubPresence();
       unsubStories();
       unsubGroups();
       unsubTyping();
@@ -2928,6 +2930,32 @@ export default function App() {
   useEffect(() => {
     hasUnsavedRef.current = hasUnsavedChanges;
   }, [hasUnsavedChanges]);
+
+  // Vault sync: 'sceneflix/updatedAt' is a tiny timestamp, cheap to check.
+  // The full vault (every category, character and clip) is only downloaded
+  // when that timestamp has moved past what this device already has saved
+  // locally, instead of on every single app open.
+  useEffect(() => {
+    const unsub = onValue(ref(db, 'sceneflix/updatedAt'), async (snap) => {
+      if (!snap.exists() || hasUnsavedRef.current || isSavingVaultRef.current) return;
+      const remote = snap.val();
+      let synced = null;
+      try { synced = localStorage.getItem('sf_vault_synced_at'); } catch {}
+      if (String(remote) === synced) return;
+      try {
+        const full = await get(ref(db, 'sceneflix/vault'));
+        if (!full.exists()) return;
+        const norm = normalizeVault(full.val());
+        if (norm.length === 0) return;
+        setVault(norm);
+        try {
+          localStorage.setItem('sceneflix_vault_v4', JSON.stringify(norm));
+          localStorage.setItem('sf_vault_synced_at', String(remote));
+        } catch {}
+      } catch {}
+    });
+    return () => unsub();
+  }, []);
 
   const handlePublishAdminChanges = async () => {
     isSavingVaultRef.current = true;
@@ -5328,7 +5356,7 @@ const playIntroAudio = () => {
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-xs font-black text-white truncate">{u.name}</span>
-                                  {isUserOnline(u.id) && (
+                                  {false && (
                                     <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" title="Online" />
                                   )}
                                   {u.role === 'Owner' && (
