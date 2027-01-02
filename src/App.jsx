@@ -1662,7 +1662,19 @@ function CrudFormModal({ modal, onClose, onSave }) {
 // MAIN SCENEFLIX APPLICATION
 // ============================================================================
 const InstaIcon = ({ className }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="4" stroke="#facc15" /><path d="M16 8v5.500a2.500 2.500 0 005 0V12a9 9 0 10-3.600 7.200" /></svg>
+  <svg viewBox="0 0 24 24" className={className} fill="none">
+    <defs>
+      <linearGradient id="sfSocBg" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stopColor="#ff1f3d" />
+        <stop offset="55%" stopColor="#7f1d1d" />
+        <stop offset="100%" stopColor="#0a0a0a" />
+      </linearGradient>
+    </defs>
+    <rect x="2" y="2" width="20" height="20" rx="6" fill="url(#sfSocBg)" stroke="#ff3b5c" strokeWidth="1.5" />
+    <rect x="6" y="6" width="12" height="12" rx="3.5" stroke="#ffffff" strokeWidth="1.8" />
+    <circle cx="12" cy="12" r="2.8" stroke="#ffffff" strokeWidth="1.8" />
+    <circle cx="15.6" cy="8.4" r="0.9" fill="#ffffff" />
+  </svg>
 );
 
 export default function App() {
@@ -2203,6 +2215,20 @@ export default function App() {
 
   // #10 Group Chat Rooms
   const [groupRoom, setGroupRoom] = useState('general');
+  const [groupMeta, setGroupMeta] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('sf_group_meta_v1') || 'null');
+      return saved && typeof saved === 'object'
+        ? { name: saved.name || 'Group chat', pfp: saved.pfp || '', retention: saved.retention || '24h' }
+        : { name: 'Group chat', pfp: '', retention: '24h' };
+    } catch { return { name: 'Group chat', pfp: '', retention: '24h' }; }
+  });
+  const [groupFullScreen, setGroupFullScreen] = useState(false);
+  const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
+  const [groupReplyTo, setGroupReplyTo] = useState(null);
+  const [groupMetaDraft, setGroupMetaDraft] = useState({ name: '', pfp: '', retention: '24h' });
+  const [groupDragStartX, setGroupDragStartX] = useState(null);
+  const [groupDragMsgId, setGroupDragMsgId] = useState(null);
   const [groupMessages, setGroupMessages] = useState(() => {
     try { return JSON.parse(localStorage.getItem('sf_group_chats_v1') || '{"general":[],"after_effects":[],"xml_presets":[]}'); } catch { return { general: [], after_effects: [], xml_presets: [] }; }
   });
@@ -2592,17 +2618,25 @@ export default function App() {
   const handleSendGroupMessage = async (e) => {
     e.preventDefault();
     if (!groupInputText.trim()) return;
+    const nowTs = Date.now();
+    const retentionMsMap = { '24h': 86400000, '48h': 172800000, '5d': 432000000, '10d': 864000000, '30d': 2592000000, never: 0 };
+    const retMs = retentionMsMap[groupMeta.retention] ?? 86400000;
     const msg = {
-      id: `gm-${Date.now()}`,
+      id: `gm-${nowTs}`,
+      ts: nowTs,
       senderId: myProfileId,
       senderName: isOwner ? 'adyaan_aep' : (userAlias || 'Editor'),
       text: groupInputText.trim(),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      time: new Date(nowTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      ...(groupReplyTo ? { replyTo: { id: groupReplyTo.id, senderName: groupReplyTo.senderName, text: String(groupReplyTo.text || '').slice(0, 80) } } : {}),
+      reactions: {}
     };
     const roomArr = Array.isArray(groupMessages[groupRoom]) ? groupMessages[groupRoom] : [];
-    const next = { ...groupMessages, [groupRoom]: [...roomArr, msg].slice(-60) };
+    const pruned = retMs > 0 ? roomArr.filter((m) => !m.ts || nowTs - m.ts < retMs) : roomArr;
+    const next = { ...groupMessages, [groupRoom]: [...pruned, msg].slice(-60) };
     setGroupMessages(next);
     setGroupInputText('');
+    setGroupReplyTo(null);
     try {
       localStorage.setItem('sf_group_chats_v1', JSON.stringify(next));
       await set(ref(db, `sceneflix/groupChats/${groupRoom}`), next[groupRoom]);
@@ -2828,6 +2862,14 @@ export default function App() {
           const fresh = snap.val().filter((st) => Date.now() - (st.ts || 0) < 86400000);
           setStoriesList(fresh);
           try { localStorage.setItem('sf_stories_v1', JSON.stringify(fresh)); } catch {}
+        }
+      }));
+      unsubs.push(onValue(ref(db, 'sceneflix/groupMeta'), (snap) => {
+        if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
+          const val = snap.val();
+          const merged = { name: val.name || 'Group chat', pfp: val.pfp || '', retention: val.retention || '24h' };
+          setGroupMeta(merged);
+          try { localStorage.setItem('sf_group_meta_v1', JSON.stringify(merged)); } catch {}
         }
       }));
       unsubs.push(onValue(ref(db, 'sceneflix/groupChats'), (snap) => {
@@ -4878,7 +4920,7 @@ const playIntroAudio = () => {
                   communitySubTab === 'people' ? 'bg-gradient-to-r from-pink-600 to-purple-600 text-white' : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                <UserCheck className="w-3.5 h-3.5" /> Profiles & Chat
+                <UserCheck className="w-3.5 h-3.5" /> Chat with Admins
               </button>
               <button
                 onClick={() => setCommunitySubTab('rank')}
@@ -4942,71 +4984,270 @@ const playIntroAudio = () => {
                   </form>
                 </div>
 
-                <div className="bg-zinc-950 border border-zinc-800 rounded-2xl p-3 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-black text-white">Public Group Chat Rooms</span>
-                    <div className="flex gap-1">
-                      {[
-                        { id: 'general', label: 'General' },
-                        { id: 'after_effects', label: 'AE Help' },
-                        { id: 'xml_presets', label: 'XMLs' }
-                      ].map((rm) => (
-                        <button
-                          key={rm.id}
-                          type="button"
-                          onClick={() => setGroupRoom(rm.id)}
-                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${groupRoom === rm.id ? 'bg-cyan-500 text-black' : 'bg-black text-zinc-400 border border-zinc-800'}`}
-                        >
-                          {rm.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="max-h-40 overflow-y-auto space-y-1.5 bg-black border border-zinc-900 rounded-xl p-2.5">
-                    {(groupMessages[groupRoom] || []).length === 0 ? (
-                      <p className="text-[11px] text-zinc-500 text-center py-4">No messages in #{groupRoom} yet.</p>
-                    ) : (
-                      (groupMessages[groupRoom] || []).map((gm) => (
-                        <div key={gm.id} className="text-xs flex items-start justify-between gap-2 group">
-                          <div className="min-w-0">
-                            <span className="font-black text-cyan-400 mr-1.5">{gm.senderName}:</span>
-                            <span className="text-zinc-200 break-words">{gm.text}</span>
-                            <span className="text-[9px] text-zinc-500 ml-1.5">{gm.time}</span>
+                {(() => {
+                  const retentionOptions = [
+                    { id: '24h', label: '24 hr', ms: 86400000 },
+                    { id: '48h', label: '48 hr', ms: 172800000 },
+                    { id: '5d', label: '5 d', ms: 432000000 },
+                    { id: '10d', label: '10 d', ms: 864000000 },
+                    { id: '30d', label: '30 d', ms: 2592000000 },
+                    { id: 'never', label: 'Never', ms: 0 }
+                  ];
+                  const activeRet = retentionOptions.find((o) => o.id === groupMeta.retention) || retentionOptions[0];
+                  const rawRoomMsgs = Array.isArray(groupMessages[groupRoom]) ? groupMessages[groupRoom] : [];
+                  const visibleRoomMsgs = activeRet.ms > 0 ? rawRoomMsgs.filter((m) => !m.ts || Date.now() - m.ts < activeRet.ms) : rawRoomMsgs;
+                  const toggleReaction = async (msgId, emoji) => {
+                    const updatedRoom = rawRoomMsgs.map((m) => {
+                      if (m.id !== msgId) return m;
+                      const rx = { ...(m.reactions || {}) };
+                      const users = Array.isArray(rx[emoji]) ? rx[emoji] : [];
+                      rx[emoji] = users.includes(myProfileId) ? users.filter((u) => u !== myProfileId) : [...users, myProfileId];
+                      if (rx[emoji].length === 0) delete rx[emoji];
+                      return { ...m, reactions: rx };
+                    });
+                    const next = { ...groupMessages, [groupRoom]: updatedRoom };
+                    setGroupMessages(next);
+                    try { localStorage.setItem('sf_group_chats_v1', JSON.stringify(next)); } catch {}
+                    try { await set(ref(db, `sceneflix/groupChats/${groupRoom}`), updatedRoom); } catch {}
+                  };
+                  const saveGroupMeta = async () => {
+                    const nextMeta = {
+                      name: (groupMetaDraft.name || 'Group chat').trim().slice(0, 40),
+                      pfp: (groupMetaDraft.pfp || '').trim(),
+                      retention: groupMetaDraft.retention || '24h'
+                    };
+                    setGroupMeta(nextMeta);
+                    setGroupSettingsOpen(false);
+                    try { localStorage.setItem('sf_group_meta_v1', JSON.stringify(nextMeta)); } catch {}
+                    try { await set(ref(db, 'sceneflix/groupMeta'), nextMeta); } catch {}
+                    setCopyToast('Group chat updated');
+                    setTimeout(() => setCopyToast(''), 1800);
+                  };
+                  const gcBoxClass = groupFullScreen
+                    ? 'fixed inset-0 z-[90] bg-black flex flex-col p-3 gap-2'
+                    : 'bg-zinc-950 border border-zinc-800 rounded-2xl p-3 space-y-2';
+                  return (
+                    <div className={gcBoxClass}>
+                      <div className="flex items-center justify-between gap-2 pb-1 border-b border-zinc-800/80">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-9 h-9 rounded-full bg-zinc-900 border border-cyan-500/40 overflow-hidden flex items-center justify-center shrink-0 text-sm">
+                            {groupMeta.pfp && /^(https?:|data:image\/)/.test(groupMeta.pfp)
+                              ? <img src={groupMeta.pfp} alt={groupMeta.name} className="w-full h-full object-cover" />
+                              : <span>{groupMeta.pfp || '💬'}</span>}
                           </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-black text-white truncate">{groupMeta.name || 'Group chat'}</div>
+                            <div className="text-[10px] text-zinc-400 font-mono">{analyticsSummary.total || 1} users</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
                           {isOwner && (
                             <button
                               type="button"
-                              onClick={async () => {
-                                const roomArr = Array.isArray(groupMessages[groupRoom]) ? groupMessages[groupRoom] : [];
-                                const updatedRoom = roomArr.filter((m) => m.id !== gm.id);
-                                const next = { ...groupMessages, [groupRoom]: updatedRoom };
-                                setGroupMessages(next);
-                                try { localStorage.setItem('sf_group_chats_v1', JSON.stringify(next)); } catch {}
-                                try { await set(ref(db, `sceneflix/groupChats/${groupRoom}`), updatedRoom); } catch {}
-                                setCopyToast('Message deleted from room');
-                                setTimeout(() => setCopyToast(''), 1800);
+                              onClick={() => {
+                                setGroupMetaDraft({ name: groupMeta.name || 'Group chat', pfp: groupMeta.pfp || '', retention: groupMeta.retention || '24h' });
+                                setGroupSettingsOpen((v) => !v);
                               }}
-                              className="p-1 rounded bg-zinc-900/80 hover:bg-rose-600/30 text-rose-400 shrink-0"
-                              title="Delete Message (Owner)"
-                              aria-label="Delete Message"
+                              className="px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-200 hover:bg-zinc-800"
                             >
-                              <Trash2 className="w-3 h-3" />
+                              Edit
+                            </button>
+                          )}
+                          {!groupFullScreen ? (
+                            <button
+                              type="button"
+                              onClick={() => setGroupFullScreen(true)}
+                              className="px-2.5 py-1 rounded-lg bg-cyan-500 text-black text-[10px] font-black shadow hover:bg-cyan-400"
+                            >
+                              Full Screen
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => { setGroupFullScreen(false); setGroupSettingsOpen(false); }}
+                              className="w-7 h-7 rounded-full bg-zinc-900 border border-zinc-700 text-white text-sm font-black flex items-center justify-center hover:bg-red-600/80"
+                              aria-label="Close Full Screen"
+                            >
+                              ✕
                             </button>
                           )}
                         </div>
-                      ))
-                    )}
-                  </div>
-                  <form onSubmit={handleSendGroupMessage} className="flex gap-2">
-                    <input
-                      value={groupInputText}
-                      onChange={(e) => setGroupInputText(e.target.value)}
-                      placeholder={`Message #${groupRoom}...`}
-                      className="flex-1 bg-black border border-zinc-800 rounded-xl px-3 py-1.5 text-xs text-white"
-                    />
-                    <button type="submit" className="bg-cyan-500 text-black text-xs font-black px-3 py-1.5 rounded-xl">Send</button>
-                  </form>
-                </div>
+                      </div>
+
+                      {isOwner && groupSettingsOpen && (
+                        <div className="bg-zinc-900/90 border border-zinc-700 rounded-xl p-2.5 space-y-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <input
+                              value={groupMetaDraft.name}
+                              onChange={(e) => setGroupMetaDraft((p) => ({ ...p, name: e.target.value }))}
+                              placeholder="Group chat name"
+                              className="bg-black border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                            />
+                            <input
+                              value={groupMetaDraft.pfp}
+                              onChange={(e) => setGroupMetaDraft((p) => ({ ...p, pfp: e.target.value }))}
+                              placeholder="PFP image URL or emoji"
+                              className="bg-black border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <div className="text-[10px] text-zinc-400 font-bold">Keep chat history for:</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {retentionOptions.map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => setGroupMetaDraft((p) => ({ ...p, retention: opt.id }))}
+                                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${groupMetaDraft.retention === opt.id ? 'bg-cyan-500 text-black border-cyan-400' : 'bg-black text-zinc-300 border-zinc-700'}`}
+                                >
+                                  {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="flex justify-end gap-1.5">
+                            <button type="button" onClick={() => setGroupSettingsOpen(false)} className="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-300 text-[10px] font-bold">Cancel</button>
+                            <button type="button" onClick={saveGroupMeta} className="px-3 py-1 rounded-lg bg-emerald-500 text-black text-[10px] font-black">Save</button>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex gap-1">
+                          {[
+                            { id: 'general', label: 'General' },
+                            { id: 'after_effects', label: 'AE Help' },
+                            { id: 'xml_presets', label: 'XMLs' }
+                          ].map((rm) => (
+                            <button
+                              key={rm.id}
+                              type="button"
+                              onClick={() => setGroupRoom(rm.id)}
+                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${groupRoom === rm.id ? 'bg-cyan-500 text-black' : 'bg-black text-zinc-400 border border-zinc-800'}`}
+                            >
+                              {rm.label}
+                            </button>
+                          ))}
+                        </div>
+                        <span className="text-[9px] text-amber-400/90 font-mono">
+                          {activeRet.id === 'never' ? 'History kept permanently' : `Messages disappear after ${activeRet.label}`}
+                        </span>
+                      </div>
+
+                      <div className={`${groupFullScreen ? 'flex-1' : 'max-h-52'} overflow-y-auto space-y-2 bg-black border border-zinc-900 rounded-xl p-2.5`}>
+                        {visibleRoomMsgs.length === 0 ? (
+                          <p className="text-[11px] text-zinc-500 text-center py-6">No messages in #{groupRoom} yet. Swipe any message to reply!</p>
+                        ) : (
+                          visibleRoomMsgs.map((gm) => {
+                            const mine = gm.senderId === myProfileId;
+                            const rxEntries = Object.entries(gm.reactions || {}).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
+                            return (
+                              <div
+                                key={gm.id}
+                                onTouchStart={(e) => { setGroupDragStartX(e.touches[0].clientX); setGroupDragMsgId(gm.id); }}
+                                onTouchEnd={(e) => {
+                                  if (groupDragMsgId === gm.id && groupDragStartX != null) {
+                                    const dx = e.changedTouches[0].clientX - groupDragStartX;
+                                    if (Math.abs(dx) > 45) setGroupReplyTo(gm);
+                                  }
+                                  setGroupDragStartX(null);
+                                  setGroupDragMsgId(null);
+                                }}
+                                className={`flex flex-col ${mine ? 'items-end' : 'items-start'} gap-0.5`}
+                              >
+                                <div className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs border ${mine ? 'bg-cyan-500/15 border-cyan-500/40' : 'bg-zinc-900/90 border-zinc-800'}`}>
+                                  {gm.replyTo && (
+                                    <div className="mb-1 pl-2 border-l-2 border-cyan-400 text-[10px] text-zinc-400 truncate">
+                                      <span className="font-bold text-cyan-300">{gm.replyTo.senderName}: </span>{gm.replyTo.text}
+                                    </div>
+                                  )}
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <span className={`font-black mr-1.5 ${mine ? 'text-cyan-300' : 'text-pink-400'}`}>{gm.senderName}</span>
+                                      <span className="text-zinc-100 break-words">{gm.text}</span>
+                                      <span className="text-[9px] text-zinc-500 ml-1.5">{gm.time}</span>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => setGroupReplyTo(gm)}
+                                        className="text-[10px] text-zinc-400 hover:text-cyan-300 px-1"
+                                        title="Reply"
+                                      >
+                                        ↩
+                                      </button>
+                                      {isOwner && (
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            const updatedRoom = rawRoomMsgs.filter((m) => m.id !== gm.id);
+                                            const next = { ...groupMessages, [groupRoom]: updatedRoom };
+                                            setGroupMessages(next);
+                                            try { localStorage.setItem('sf_group_chats_v1', JSON.stringify(next)); } catch {}
+                                            try { await set(ref(db, `sceneflix/groupChats/${groupRoom}`), updatedRoom); } catch {}
+                                            setCopyToast('Message deleted');
+                                            setTimeout(() => setCopyToast(''), 1800);
+                                          }}
+                                          className="p-0.5 rounded hover:bg-rose-600/30 text-rose-400"
+                                          title="Delete Message (Owner)"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1 mt-1">
+                                    {rxEntries.map(([em, users]) => (
+                                      <button
+                                        key={em}
+                                        type="button"
+                                        onClick={() => toggleReaction(gm.id, em)}
+                                        className={`px-1.5 py-0.5 rounded-full text-[10px] border ${users.includes(myProfileId) ? 'bg-cyan-500/25 border-cyan-400 text-white' : 'bg-black/60 border-zinc-700 text-zinc-300'}`}
+                                      >
+                                        {em} {users.length}
+                                      </button>
+                                    ))}
+                                    {['👍', '❤️', '🔥', '😂'].map((em) => (
+                                      <button
+                                        key={`add-${em}`}
+                                        type="button"
+                                        onClick={() => toggleReaction(gm.id, em)}
+                                        className="text-[10px] opacity-50 hover:opacity-100 px-0.5"
+                                        title={`React ${em}`}
+                                      >
+                                        {em}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      {groupReplyTo && (
+                        <div className="flex items-center justify-between gap-2 bg-zinc-900 border border-cyan-500/40 rounded-xl px-2.5 py-1.5 text-[10px]">
+                          <div className="truncate text-zinc-300">
+                            <span className="font-bold text-cyan-400">Replying to {groupReplyTo.senderName}: </span>
+                            {groupReplyTo.text}
+                          </div>
+                          <button type="button" onClick={() => setGroupReplyTo(null)} className="text-zinc-400 hover:text-white font-black">✕</button>
+                        </div>
+                      )}
+
+                      <form onSubmit={handleSendGroupMessage} className="flex gap-2">
+                        <input
+                          value={groupInputText}
+                          onChange={(e) => setGroupInputText(e.target.value)}
+                          placeholder={`Message ${groupMeta.name || 'Group chat'}...`}
+                          className="flex-1 bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                        />
+                        <button type="submit" className="bg-cyan-500 text-black text-xs font-black px-4 py-2 rounded-xl">Send</button>
+                      </form>
+                    </div>
+                  );
+                })()}
 
                 {livePolls.map((poll) => {
                   const totalVotes = (poll.options || []).reduce((s, o) => s + (o.votes || 0), 0) || 1;
@@ -5348,6 +5589,9 @@ const playIntroAudio = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {allDirectoryProfiles
                     .filter((u) => {
+                      const isOwn = u.role === 'Owner' || u.isOwner || u.id === 'u-owner-adyaan' || u.id === 'owner_adyaan_aep' || String(u.handle || '').toLowerCase().includes('adyaan_aep');
+                      const isCreator = String(u.role || '').toLowerCase() === 'creator';
+                      if (!isOwn && !isCreator) return false;
                       const q = profileSearchQuery.trim().toLowerCase();
                       if (!q) return true;
                       return (u.name || '').toLowerCase().includes(q) || (u.handle || '').toLowerCase().includes(q);
