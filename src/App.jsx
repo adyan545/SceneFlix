@@ -1753,7 +1753,7 @@ export default function App() {
     if (uiId) document.documentElement.setAttribute('data-sfui', String(uiId));
     else document.documentElement.removeAttribute('data-sfui');
   }, [uiId]);
-  const ui = UIS[uiId] || UIS[0];
+  const ui = UIS.find((u) => u.id === uiId) || UIS[0];
   const uiProps = { 'data-ui': ui.id || undefined, 'data-calm': calm || undefined, style: ui.id ? { '--a': ui.a, '--b': ui.b, '--s': ui.solid || ui.a } : undefined };
   const [splashPhase, setSplashPhase] = useState('hold');
   const showSplash = splashPhase !== 'done';

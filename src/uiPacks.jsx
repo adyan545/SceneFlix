@@ -308,6 +308,8 @@ export function UiHero({ ui, onSelectCategory, customTitle, customSub, glassMode
   );
 }
 
+const getUiById = (id) => UIS.find((u) => u.id === Number(id)) || UIS[0];
+
 export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveGlobalAsset, onUseOwnerUi }) {
   const [glassMode, setGlassMode] = useState(() => {
     try { return localStorage.getItem('sf_glass_mode') !== 'off'; } catch { return true; }
@@ -326,7 +328,7 @@ export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveG
   const handleSelectUi = async (id) => {
     setUiId(id);
     if (!isOwner) {
-      setStatus(`Your own UI: ${UIS[id]?.name || 'Original'} (only on this device). Tap "Use Owner's UI" to go back to the owner's default.`);
+      setStatus(`Your own UI: ${getUiById(id)?.name || 'Original'} (only on this device). Tap "Use Owner's UI" to go back to the owner's default.`);
       return;
     }
     if (typeof saveGlobalUi !== 'function') {
@@ -337,7 +339,7 @@ export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveG
     const res = await saveGlobalUi(id);
     if (res && res.ok) {
       try { localStorage.setItem('sf_global_ui_id', String(id)); } catch {}
-      setStatus(`Global UI set to ${UIS[id]?.name || 'Original'} for all users (cloud confirmed)`);
+      setStatus(`Global UI set to ${getUiById(id)?.name || 'Original'} for all users (cloud confirmed)`);
     } else {
       setStatus(`Cloud save FAILED (${res?.code || 'unknown'}). UI changed on this device only.`);
     }
@@ -359,7 +361,7 @@ export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveG
         if (kind === 'wp') localStorage.removeItem('sf_ui_wp_' + targetId);
         window.dispatchEvent(new Event('sf-wallpaper-updated'));
       } catch {}
-      setStatus(`${label} updated for ${UIS[targetId]?.name || 'UI'} (all users, cloud confirmed)`);
+      setStatus(`${label} updated for ${getUiById(targetId)?.name || 'UI'} (all users, cloud confirmed)`);
     } else {
       setStatus(`${label} cloud save FAILED (${res?.code || 'unknown'}). Nothing changed for other users.`);
     }
@@ -374,7 +376,7 @@ export function UiSettings({ uiId, setUiId, isOwner = false, saveGlobalUi, saveG
         localStorage.removeItem('sf_ui_wp_' + targetId);
         window.dispatchEvent(new Event('sf-wallpaper-updated'));
       } catch {}
-      setStatus(`${label} reset for ${UIS[targetId]?.name || 'UI'} (all users)`);
+      setStatus(`${label} reset for ${getUiById(targetId)?.name || 'UI'} (all users)`);
     } else {
       setStatus(`${label} reset FAILED (${res?.code || 'unknown'}).`);
     }
