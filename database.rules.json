@@ -2,7 +2,7 @@
   "rules": {
     ".read": true,
     "sceneflix": {
-      ".write": "auth != null && auth.uid === 'REPLACE_WITH_OWNER_FIREBASE_UID'",
+      ".write": "auth != null && (auth.uid === 'WJUkj3g7mHfYOxieWRmlFX5C9GB3' || auth.uid === 'XmBdX8CReJc7iEU1EUJ0sfSFAxK2')",
       "analytics": {
         "users": {
           "$uid": {
@@ -14,6 +14,49 @@
             ".write": "auth != null && newData.child('installId').val() === auth.uid"
           }
         }
+      },
+      "profiles": {
+        ".write": "auth != null && newData.exists()"
+      },
+      "follows": {
+        ".write": "auth != null"
+      },
+      "chats": {
+        ".write": "auth != null && newData.exists()"
+      },
+      "groupChats": {
+        ".write": "auth != null && newData.exists()"
+      },
+      "typing": {
+        ".write": "auth != null"
+      },
+      "stories": {
+        ".write": "auth != null"
+      },
+      "requests": {
+        ".write": "auth != null && newData.exists()"
+      },
+      "posts": {
+        ".write": "auth != null && newData.exists()"
+      },
+      "pollVotes": {
+        "$p": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        }
+      },
+      "presets": {
+        ".write": "auth != null && newData.exists()"
+      },
+      "pendingScenepacks": {
+        ".write": "auth != null && newData.exists()"
+      },
+      "games": {
+        ".write": "auth != null"
+      },
+      "chatRooms": {
+        ".write": "auth != null"
       }
     }
   }
