@@ -114,9 +114,14 @@ function getSceneFlixInstallId() {
 const stripUndefined = (v) => JSON.parse(JSON.stringify(v === undefined ? null : v));
 // Write one path and return a structured result so the exact failing operation
 // and real Firebase error code/message can be reported.
+const VERSION_GATED_DOMAINS = ['globalUi', 'homePhotos', 'homeTexts', 'broadcast', 'nextDrop'];
 async function cloudWrite(path, value) {
   try {
     await set(ref(db, path), stripUndefined(value));
+    const domain = path.split('/')[1];
+    if (VERSION_GATED_DOMAINS.includes(domain)) {
+      set(ref(db, `sceneflix/v/${domain}`), Date.now()).catch(() => {});
+    }
     return { path, ok: true };
   } catch (err) {
     const code = err?.code || 'unknown';
@@ -1707,7 +1712,7 @@ export default function App() {
       localStorage.setItem('sf_home_photos_v1', JSON.stringify(next));
     } catch {}
     try {
-      await set(ref(db, 'sceneflix/homePhotos'), next);
+      await cloudWrite('sceneflix/homePhotos', next);
       setCopyToast('Banner photo synced live to all users!');
       setTimeout(() => setCopyToast(''), 2500);
     } catch (err) {
@@ -1724,7 +1729,7 @@ export default function App() {
     setHomeTexts(next);
     try {
       localStorage.setItem('sf_home_texts_v1', JSON.stringify(next));
-      await set(ref(db, 'sceneflix/homeTexts'), next);
+      await cloudWrite('sceneflix/homeTexts', next);
     } catch {}
   };
 
@@ -2630,7 +2635,7 @@ export default function App() {
     setBroadcastDraft('');
     try {
       localStorage.setItem('sf_broadcast_v1', txt);
-      await set(ref(db, 'sceneflix/broadcast'), txt);
+      await cloudWrite('sceneflix/broadcast', txt);
     } catch {}
   };
 
@@ -2846,14 +2851,14 @@ export default function App() {
         }
       }));
     }
-    const unsubBroadcast = onValue(ref(db, 'sceneflix/broadcast'), (snap) => {
+    const applyBroadcast = (snap) => {
       if (snap.exists()) {
         const val = String(snap.val() || '');
         setBroadcastBanner(val);
         try { localStorage.setItem('sf_broadcast_v1', val); } catch {}
       }
-    });
-    const unsubHomePhotos = onValue(ref(db, 'sceneflix/homePhotos'), (snap) => {
+    };
+    const applyHomePhotos = (snap) => {
       if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
         const val = snap.val();
         setHomePhotos((prev) => {
@@ -2862,8 +2867,8 @@ export default function App() {
           return merged;
         });
       }
-    });
-    const unsubHomeTexts = onValue(ref(db, 'sceneflix/homeTexts'), (snap) => {
+    };
+    const applyHomeTexts = (snap) => {
       if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
         const val = snap.val();
         setHomeTexts((prev) => {
@@ -2872,8 +2877,8 @@ export default function App() {
           return merged;
         });
       }
-    });
-    const unsubGlobalUi = onValue(ref(db, 'sceneflix/globalUi'), (snap) => {
+    };
+    const applyGlobalUi = (snap) => {
       if (snap.exists() && snap.val()) {
         const g = snap.val();
         if (typeof g.uiId === 'number') {
@@ -2902,20 +2907,51 @@ export default function App() {
         }
         if (g.iconColor) { setIconColorHex(g.iconColor); try { localStorage.setItem('sf_icon_color', g.iconColor); } catch {} }
       }
-    });
-    const unsubDrop = onValue(ref(db, 'sceneflix/nextDrop'), (snap) => {
+    };
+    const applyDrop = (snap) => {
       if (snap.exists() && snap.val()?.targetMs) {
         setDropTarget(snap.val());
         try { localStorage.setItem('sf_drop_target_v1', JSON.stringify(snap.val())); } catch {}
       }
+    };
+
+    // These 5 paths used to be fully re-downloaded by every device on every
+    // single app open, even with nothing new (banners/backgrounds can be a
+    // few hundred KB each). Now one tiny shared 'sceneflix/v' object is kept
+    // live, and each path's full content is only fetched again once its own
+    // stamp has actually moved past what this device last saved.
+    const GATED = {
+      globalUi: ['sceneflix/globalUi', applyGlobalUi],
+      homePhotos: ['sceneflix/homePhotos', applyHomePhotos],
+      homeTexts: ['sceneflix/homeTexts', applyHomeTexts],
+      broadcast: ['sceneflix/broadcast', applyBroadcast],
+      nextDrop: ['sceneflix/nextDrop', applyDrop],
+    };
+    const syncIfChanged = async (domain) => {
+      const [path, apply] = GATED[domain];
+      try {
+        let synced = null;
+        try { synced = localStorage.getItem(`sf_v_${domain}`); } catch {}
+        const vsnap = await get(ref(db, `sceneflix/v/${domain}`));
+        const remote = vsnap.exists() ? String(vsnap.val()) : null;
+        if (remote !== null && remote === synced) return;
+        const snap = await get(ref(db, path));
+        apply(snap);
+        if (remote !== null) { try { localStorage.setItem(`sf_v_${domain}`, remote); } catch {} }
+      } catch {}
+    };
+    Object.keys(GATED).forEach((domain) => { syncIfChanged(domain); });
+    const unsubVersions = onValue(ref(db, 'sceneflix/v'), (snap) => {
+      const v = snap.exists() ? snap.val() || {} : {};
+      Object.keys(GATED).forEach((domain) => {
+        let synced = null;
+        try { synced = localStorage.getItem(`sf_v_${domain}`); } catch {}
+        if (v[domain] !== undefined && String(v[domain]) !== synced) syncIfChanged(domain);
+      });
     });
     return () => {
       unsubs.forEach((fn) => { try { fn(); } catch {} });
-      unsubBroadcast();
-      unsubHomePhotos();
-      unsubHomeTexts();
-      unsubGlobalUi();
-      unsubDrop();
+      unsubVersions();
     };
   }, [hasUnsavedChanges, activeTab]);
 
@@ -4083,7 +4119,7 @@ const playIntroAudio = () => {
                   setEditingDrop(false);
                   try {
                     localStorage.setItem('sf_drop_target_v1', JSON.stringify(updated));
-                    await set(ref(db, 'sceneflix/nextDrop'), updated);
+                    await cloudWrite('sceneflix/nextDrop', updated);
                   } catch {}
                 }}
                 className="bg-emerald-500 text-black font-black text-xs px-3 py-1.5 rounded-xl"

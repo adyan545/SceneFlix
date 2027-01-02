@@ -1,5 +1,6 @@
 // Add one entry here for every new feature. Each user sees it once in the bell.
 export const APP_UPDATES = [
+  { id: 'u-1.42', text: 'Update 1.42: even lighter on mobile data — banners, backgrounds and home settings now only re-download when the owner actually changes them.' },
   { id: 'u-1.40', text: 'Update 1.40: a lighter, faster app that uses far less mobile data.' },
   { id: 'u-1.35', text: 'Update 1.35: Chat History moved to the top of Analytics.' },
   { id: 'u-1.34', text: 'Update 1.34: people who message you now appear at the top.' },
