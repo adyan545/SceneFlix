@@ -2300,10 +2300,11 @@ export default function App() {
   const tabRef = useRef(activeTab);
   tabRef.current = activeTab;
   useEffect(() => {
+    if (!['community', 'connect', 'requests'].includes(activeTab)) return undefined;
     const a = onValue(ref(db, 'sceneflix/pollVotes'), (s) => setPollVotes(s.val() || {}));
     const b = onValue(ref(db, 'sceneflix/deletedPosts'), (s) => setDeletedPosts((p) => ({ ...p, ...(s.val() || {}) })));
     return () => { a(); b(); };
-  }, []);
+  }, [activeTab]);
   const livePolls = weeklyPolls.map((pl) => ({ ...pl, question: String(pl.question || '').replace('Agla 4K Scenepack kaunsa upload karein?', 'Which 4K scenepack should we upload next?'), options: (pl.options || []).map((o) => ({ ...o, votes: Object.values(pollVotes[pl.id] || {}).filter((v) => v === o.id).length })) }));
   useEffect(() => {
     const name = navPath[navPath.length - 1]?.name;
@@ -2743,106 +2744,108 @@ export default function App() {
 
 
   useEffect(() => {
-    const unsubSocials = onValue(ref(db, 'sceneflix/socials'), (snap) => {
-      if (snap.exists() && !hasUnsavedChanges) {
-        const val = snap.val();
-        if (Array.isArray(val)) {
-          setSocialLinks(val);
-          try {
-            localStorage.setItem('sceneflix_socials_v1', JSON.stringify(val));
-          } catch {}
+    const needSocials = ['connect', 'vault', 'settings'].includes(activeTab);
+    const needCommunity = ['community', 'connect'].includes(activeTab);
+    const needRequests = ['requests', 'community', 'settings'].includes(activeTab);
+    const needPresets = ['advanced', 'vault'].includes(activeTab);
+    const unsubs = [];
+
+    if (needSocials) {
+      unsubs.push(onValue(ref(db, 'sceneflix/socials'), (snap) => {
+        if (snap.exists() && !hasUnsavedChanges) {
+          const val = snap.val();
+          if (Array.isArray(val)) {
+            setSocialLinks(val);
+            try { localStorage.setItem('sceneflix_socials_v1', JSON.stringify(val)); } catch {}
+          }
         }
-      }
-    });
+      }));
+    }
 
-    const unsubPendingPacks = onValue(ref(db, 'sceneflix/pendingScenepacks'), (snap) => {
-      if (snap.exists() && Array.isArray(snap.val())) {
-        setPendingScenepacks(snap.val());
-        try { localStorage.setItem('sf_pending_scenepacks_v1', JSON.stringify(snap.val())); } catch {}
-      }
-    });
-    const unsubRequests = onValue(ref(db, 'sceneflix/requests'), (snap) => {
-      if (snap.exists()) {
-        const val = snap.val();
-        if (Array.isArray(val)) {
-          setRequests(val);
-          try {
-            localStorage.setItem('sceneflix_requests_v1', JSON.stringify(val));
-          } catch {}
+    if (needRequests) {
+      unsubs.push(onValue(ref(db, 'sceneflix/pendingScenepacks'), (snap) => {
+        if (snap.exists() && Array.isArray(snap.val())) {
+          setPendingScenepacks(snap.val());
+          try { localStorage.setItem('sf_pending_scenepacks_v1', JSON.stringify(snap.val())); } catch {}
         }
-      }
-    });
-
-    const unsubPosts = onValue(ref(db, 'sceneflix/posts'), (snap) => {
-      if (snap.exists()) {
-        const val = snap.val();
-        if (Array.isArray(val)) {
-          setCommunityPosts(val);
-          try {
-            localStorage.setItem('adyaan_comm_posts_v2', JSON.stringify(val));
-          } catch {}
+      }));
+      unsubs.push(onValue(ref(db, 'sceneflix/requests'), (snap) => {
+        if (snap.exists()) {
+          const val = snap.val();
+          if (Array.isArray(val)) {
+            setRequests(val);
+            try { localStorage.setItem('sceneflix_requests_v1', JSON.stringify(val)); } catch {}
+          }
         }
-      }
-    });
+      }));
+    }
 
-    const unsubProfiles = onValue(ref(db, 'sceneflix/profiles'), (snap) => {
-      if (snap.exists()) {
-        const val = snap.val();
-        if (Array.isArray(val)) {
-          setSocialProfiles(val);
-          try {
-            localStorage.setItem('sf_social_profiles_v1', JSON.stringify(val));
-          } catch {}
+    if (needCommunity) {
+      unsubs.push(onValue(ref(db, 'sceneflix/posts'), (snap) => {
+        if (snap.exists()) {
+          const val = snap.val();
+          if (Array.isArray(val)) {
+            setCommunityPosts(val);
+            try { localStorage.setItem('adyaan_comm_posts_v2', JSON.stringify(val)); } catch {}
+          }
         }
-      }
-    });
+      }));
+      unsubs.push(onValue(ref(db, 'sceneflix/profiles'), (snap) => {
+        if (snap.exists()) {
+          const val = snap.val();
+          if (Array.isArray(val)) {
+            setSocialProfiles(val);
+            try { localStorage.setItem('sf_social_profiles_v1', JSON.stringify(val)); } catch {}
+          }
+        }
+      }));
+      unsubs.push(onValue(ref(db, 'sceneflix/follows'), (snap) => {
+        if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
+          const val = snap.val();
+          setSocialFollows(val);
+          try { localStorage.setItem('sf_social_follows_v1', JSON.stringify(val)); } catch {}
+        }
+      }));
+      unsubs.push(onValue(ref(db, 'sceneflix/polls'), (snap) => {
+        if (snap.exists() && Array.isArray(snap.val())) {
+          setWeeklyPolls(snap.val());
+          try { localStorage.setItem('sf_weekly_polls_v1', JSON.stringify(snap.val())); } catch {}
+        }
+      }));
+      unsubs.push(onValue(ref(db, 'sceneflix/badges'), (snap) => {
+        if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
+          setUserBadgesMap(snap.val());
+          try { localStorage.setItem('sf_user_badges_v1', JSON.stringify(snap.val())); } catch {}
+        }
+      }));
+      unsubs.push(onValue(ref(db, 'sceneflix/stories'), (snap) => {
+        if (snap.exists() && Array.isArray(snap.val())) {
+          const fresh = snap.val().filter((st) => Date.now() - (st.ts || 0) < 86400000);
+          setStoriesList(fresh);
+          try { localStorage.setItem('sf_stories_v1', JSON.stringify(fresh)); } catch {}
+        }
+      }));
+      unsubs.push(onValue(ref(db, 'sceneflix/groupChats'), (snap) => {
+        if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
+          setGroupMessages(snap.val());
+          try { localStorage.setItem('sf_group_chats_v1', JSON.stringify(snap.val())); } catch {}
+        }
+      }));
+      unsubs.push(onValue(ref(db, 'sceneflix/typing'), (snap) => {
+        if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
+          setTypingMap(snap.val());
+        }
+      }));
+    }
 
-    const unsubFollows = onValue(ref(db, 'sceneflix/follows'), (snap) => {
-      if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
-        const val = snap.val();
-        setSocialFollows(val);
-        try {
-          localStorage.setItem('sf_social_follows_v1', JSON.stringify(val));
-        } catch {}
-      }
-    });
-
-    const unsubPresets = onValue(ref(db, 'sceneflix/presets'), (snap) => {
-      if (snap.exists() && Array.isArray(snap.val())) {
-        setPresetsList(snap.val());
-        try { localStorage.setItem('sf_presets_v1', JSON.stringify(snap.val())); } catch {}
-      }
-    });
-    const unsubPolls = onValue(ref(db, 'sceneflix/polls'), (snap) => {
-      if (snap.exists() && Array.isArray(snap.val())) {
-        setWeeklyPolls(snap.val());
-        try { localStorage.setItem('sf_weekly_polls_v1', JSON.stringify(snap.val())); } catch {}
-      }
-    });
-    const unsubBadges = onValue(ref(db, 'sceneflix/badges'), (snap) => {
-      if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
-        setUserBadgesMap(snap.val());
-        try { localStorage.setItem('sf_user_badges_v1', JSON.stringify(snap.val())); } catch {}
-      }
-    });
-    const unsubStories = onValue(ref(db, 'sceneflix/stories'), (snap) => {
-      if (snap.exists() && Array.isArray(snap.val())) {
-        const fresh = snap.val().filter((st) => Date.now() - (st.ts || 0) < 86400000);
-        setStoriesList(fresh);
-        try { localStorage.setItem('sf_stories_v1', JSON.stringify(fresh)); } catch {}
-      }
-    });
-    const unsubGroups = onValue(ref(db, 'sceneflix/groupChats'), (snap) => {
-      if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
-        setGroupMessages(snap.val());
-        try { localStorage.setItem('sf_group_chats_v1', JSON.stringify(snap.val())); } catch {}
-      }
-    });
-    const unsubTyping = onValue(ref(db, 'sceneflix/typing'), (snap) => {
-      if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
-        setTypingMap(snap.val());
-      }
-    });
+    if (needPresets) {
+      unsubs.push(onValue(ref(db, 'sceneflix/presets'), (snap) => {
+        if (snap.exists() && Array.isArray(snap.val())) {
+          setPresetsList(snap.val());
+          try { localStorage.setItem('sf_presets_v1', JSON.stringify(snap.val())); } catch {}
+        }
+      }));
+    }
     const unsubBroadcast = onValue(ref(db, 'sceneflix/broadcast'), (snap) => {
       if (snap.exists()) {
         const val = String(snap.val() || '');
@@ -2907,25 +2910,14 @@ export default function App() {
       }
     });
     return () => {
-      unsubSocials();
-      unsubRequests();
-      unsubPendingPacks();
-      unsubPosts();
-      unsubProfiles();
-      unsubFollows();
-      unsubPresets();
-      unsubPolls();
-      unsubBadges();
-      unsubStories();
-      unsubGroups();
-      unsubTyping();
+      unsubs.forEach((fn) => { try { fn(); } catch {} });
       unsubBroadcast();
       unsubHomePhotos();
       unsubHomeTexts();
       unsubGlobalUi();
       unsubDrop();
     };
-  }, [hasUnsavedChanges]);
+  }, [hasUnsavedChanges, activeTab]);
 
   useEffect(() => {
     hasUnsavedRef.current = hasUnsavedChanges;
