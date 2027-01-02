@@ -2219,16 +2219,28 @@ export default function App() {
     try {
       const saved = JSON.parse(localStorage.getItem('sf_group_meta_v1') || 'null');
       return saved && typeof saved === 'object'
-        ? { name: saved.name || 'Group chat', pfp: saved.pfp || '', retention: saved.retention || '24h' }
-        : { name: 'Group chat', pfp: '', retention: '24h' };
-    } catch { return { name: 'Group chat', pfp: '', retention: '24h' }; }
+        ? { name: saved.name || 'Group chat', pfp: saved.pfp || '', retention: saved.retention || '24h', wallpaper: saved.wallpaper || 'obsidian', pinnedId: saved.pinnedId || '', pinnedText: saved.pinnedText || '', pinnedBy: saved.pinnedBy || '', slowMode: Number(saved.slowMode || 0) }
+        : { name: 'Group chat', pfp: '', retention: '24h', wallpaper: 'obsidian', pinnedId: '', pinnedText: '', pinnedBy: '', slowMode: 0 };
+    } catch { return { name: 'Group chat', pfp: '', retention: '24h', wallpaper: 'obsidian', pinnedId: '', pinnedText: '', pinnedBy: '', slowMode: 0 }; }
   });
   const [groupFullScreen, setGroupFullScreen] = useState(false);
   const [groupSettingsOpen, setGroupSettingsOpen] = useState(false);
   const [groupReplyTo, setGroupReplyTo] = useState(null);
-  const [groupMetaDraft, setGroupMetaDraft] = useState({ name: '', pfp: '', retention: '24h' });
+  const [groupMetaDraft, setGroupMetaDraft] = useState({ name: '', pfp: '', retention: '24h', wallpaper: 'obsidian', slowMode: 0 });
   const [groupDragStartX, setGroupDragStartX] = useState(null);
   const [groupDragMsgId, setGroupDragMsgId] = useState(null);
+  const [groupActiveRxMsgId, setGroupActiveRxMsgId] = useState(null);
+  const groupLongPressRef = useRef(null);
+  const groupEndRef = useRef(null);
+  const [groupReadIds, setGroupReadIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('sf_group_read_mentions_v1') || '[]'); } catch { return []; }
+  });
+  const [groupSearchOpen, setGroupSearchOpen] = useState(false);
+  const [groupSearchQuery, setGroupSearchQuery] = useState('');
+  const [groupWallpaperLocal, setGroupWallpaperLocal] = useState(() => {
+    try { return localStorage.getItem('sf_group_wp_local_v1') || ''; } catch { return ''; }
+  });
+  const [groupLastSentTs, setGroupLastSentTs] = useState(0);
   const [groupMessages, setGroupMessages] = useState(() => {
     try { return JSON.parse(localStorage.getItem('sf_group_chats_v1') || '{"general":[],"after_effects":[],"xml_presets":[]}'); } catch { return { general: [], after_effects: [], xml_presets: [] }; }
   });
@@ -2619,6 +2631,12 @@ export default function App() {
     e.preventDefault();
     if (!groupInputText.trim()) return;
     const nowTs = Date.now();
+    if (!isOwner && groupMeta.slowMode > 0 && nowTs - groupLastSentTs < groupMeta.slowMode * 1000) {
+      const waitSec = Math.ceil((groupMeta.slowMode * 1000 - (nowTs - groupLastSentTs)) / 1000);
+      setCopyToast(`Slow mode: wait ${waitSec}s`);
+      setTimeout(() => setCopyToast(''), 1800);
+      return;
+    }
     const retentionMsMap = { '24h': 86400000, '48h': 172800000, '5d': 432000000, '10d': 864000000, '30d': 2592000000, never: 0 };
     const retMs = retentionMsMap[groupMeta.retention] ?? 86400000;
     const msg = {
@@ -2628,7 +2646,7 @@ export default function App() {
       senderName: isOwner ? 'adyaan_aep' : (userAlias || 'Editor'),
       text: groupInputText.trim(),
       time: new Date(nowTs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      ...(groupReplyTo ? { replyTo: { id: groupReplyTo.id, senderName: groupReplyTo.senderName, text: String(groupReplyTo.text || '').slice(0, 80) } } : {}),
+      ...(groupReplyTo ? { replyTo: { id: groupReplyTo.id, senderId: groupReplyTo.senderId || '', senderName: groupReplyTo.senderName, text: String(groupReplyTo.text || '').slice(0, 80) } } : {}),
       reactions: {}
     };
     const roomArr = Array.isArray(groupMessages[groupRoom]) ? groupMessages[groupRoom] : [];
@@ -2637,10 +2655,12 @@ export default function App() {
     setGroupMessages(next);
     setGroupInputText('');
     setGroupReplyTo(null);
+    setGroupLastSentTs(nowTs);
     try {
       localStorage.setItem('sf_group_chats_v1', JSON.stringify(next));
       await set(ref(db, `sceneflix/groupChats/${groupRoom}`), next[groupRoom]);
     } catch {}
+    setTimeout(() => { try { groupEndRef.current?.scrollIntoView({ behavior: 'smooth' }); } catch {} }, 80);
   };
 
   const handleToggleBlockUser = (uid) => {
@@ -2867,7 +2887,7 @@ export default function App() {
       unsubs.push(onValue(ref(db, 'sceneflix/groupMeta'), (snap) => {
         if (snap.exists() && snap.val() && typeof snap.val() === 'object') {
           const val = snap.val();
-          const merged = { name: val.name || 'Group chat', pfp: val.pfp || '', retention: val.retention || '24h' };
+          const merged = { name: val.name || 'Group chat', pfp: val.pfp || '', retention: val.retention || '24h', wallpaper: val.wallpaper || 'obsidian', pinnedId: val.pinnedId || '', pinnedText: val.pinnedText || '', pinnedBy: val.pinnedBy || '', slowMode: Number(val.slowMode || 0) };
           setGroupMeta(merged);
           try { localStorage.setItem('sf_group_meta_v1', JSON.stringify(merged)); } catch {}
         }
@@ -4993,9 +5013,45 @@ const playIntroAudio = () => {
                     { id: '30d', label: '30 d', ms: 2592000000 },
                     { id: 'never', label: 'Never', ms: 0 }
                   ];
+                  const wallpaperStyles = [
+                    { id: 'obsidian', label: 'Normal Dark', style: { background: '#050507' } },
+                    { id: 'tg_night', label: 'Telegram Night', style: { background: 'radial-gradient(circle at 20% 20%, #0e2a47 0%, #0b1622 45%, #070d14 100%)' } },
+                    { id: 'crimson_plasma', label: 'Crimson Plasma', style: { background: 'radial-gradient(circle at 80% 15%, rgba(225,29,72,0.28) 0%, #14050a 50%, #050507 100%)' } },
+                    { id: 'purple_nebula', label: 'Purple Nebula', style: { background: 'linear-gradient(155deg, #1b0b2e 0%, #0d1026 55%, #06060c 100%)' } },
+                    { id: 'emerald_matrix', label: 'Emerald Aurora', style: { background: 'radial-gradient(circle at 15% 85%, rgba(16,185,129,0.22) 0%, #071916 48%, #040808 100%)' } }
+                  ];
+                  const activeWpId = groupWallpaperLocal || groupMeta.wallpaper || 'obsidian';
+                  const activeWp = wallpaperStyles.find((w) => w.id === activeWpId) || wallpaperStyles[0];
                   const activeRet = retentionOptions.find((o) => o.id === groupMeta.retention) || retentionOptions[0];
-                  const rawRoomMsgs = Array.isArray(groupMessages[groupRoom]) ? groupMessages[groupRoom] : [];
-                  const visibleRoomMsgs = activeRet.ms > 0 ? rawRoomMsgs.filter((m) => !m.ts || Date.now() - m.ts < activeRet.ms) : rawRoomMsgs;
+                  const rawRoomMsgs = Array.isArray(groupMessages['general']) ? groupMessages['general'] : [];
+                  const timeFiltered = activeRet.ms > 0 ? rawRoomMsgs.filter((m) => !m.ts || Date.now() - m.ts < activeRet.ms) : rawRoomMsgs;
+                  const q = groupSearchQuery.trim().toLowerCase();
+                  const visibleRoomMsgs = q
+                    ? timeFiltered.filter((m) => String(m.text || '').toLowerCase().includes(q) || String(m.senderName || '').toLowerCase().includes(q))
+                    : timeFiltered;
+
+                  // Unread @mentions / replies to me
+                  const myNameLower = (isOwner ? 'adyaan_aep' : (userAlias || 'Editor')).toLowerCase();
+                  const unreadMentions = timeFiltered.filter((m) => {
+                    if (m.senderId === myProfileId || groupReadIds.includes(m.id)) return false;
+                    const isReplyToMe = m.replyTo && (m.replyTo.senderId === myProfileId || String(m.replyTo.senderName || '').toLowerCase() === myNameLower);
+                    const isDirectMention = String(m.text || '').toLowerCase().includes('@' + myNameLower);
+                    return isReplyToMe || isDirectMention;
+                  });
+
+                  const markMentionRead = (msgId) => {
+                    if (groupReadIds.includes(msgId)) return;
+                    const nextRead = [...groupReadIds, msgId].slice(-120);
+                    setGroupReadIds(nextRead);
+                    try { localStorage.setItem('sf_group_read_mentions_v1', JSON.stringify(nextRead)); } catch {}
+                  };
+
+                  const jumpToMsg = (msgId) => {
+                    markMentionRead(msgId);
+                    const el = document.getElementById(`sf-gc-msg-${msgId}`);
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  };
+
                   const toggleReaction = async (msgId, emoji) => {
                     const updatedRoom = rawRoomMsgs.map((m) => {
                       if (m.id !== msgId) return m;
@@ -5005,16 +5061,61 @@ const playIntroAudio = () => {
                       if (rx[emoji].length === 0) delete rx[emoji];
                       return { ...m, reactions: rx };
                     });
-                    const next = { ...groupMessages, [groupRoom]: updatedRoom };
+                    const next = { ...groupMessages, general: updatedRoom };
                     setGroupMessages(next);
+                    setGroupActiveRxMsgId(null);
                     try { localStorage.setItem('sf_group_chats_v1', JSON.stringify(next)); } catch {}
-                    try { await set(ref(db, `sceneflix/groupChats/${groupRoom}`), updatedRoom); } catch {}
+                    try { await set(ref(db, 'sceneflix/groupChats/general'), updatedRoom); } catch {}
                   };
+
+                  const pinMessage = async (gm) => {
+                    const nextMeta = { ...groupMeta, pinnedId: gm.id, pinnedText: String(gm.text || '').slice(0, 90), pinnedBy: gm.senderName || 'Admin' };
+                    setGroupMeta(nextMeta);
+                    setGroupActiveRxMsgId(null);
+                    try { localStorage.setItem('sf_group_meta_v1', JSON.stringify(nextMeta)); } catch {}
+                    try { await set(ref(db, 'sceneflix/groupMeta'), nextMeta); } catch {}
+                    setCopyToast('Message pinned');
+                    setTimeout(() => setCopyToast(''), 1800);
+                  };
+
+                  const clearPinned = async () => {
+                    const nextMeta = { ...groupMeta, pinnedId: '', pinnedText: '', pinnedBy: '' };
+                    setGroupMeta(nextMeta);
+                    try { localStorage.setItem('sf_group_meta_v1', JSON.stringify(nextMeta)); } catch {}
+                    try { await set(ref(db, 'sceneflix/groupMeta'), nextMeta); } catch {}
+                  };
+
+                  const handleGroupPfpUpload = (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (!file.type.startsWith('image/')) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const img = new Image();
+                      img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const max = 256;
+                        let w = img.width, h = img.height;
+                        if (w > h && w > max) { h = Math.round((h * max) / w); w = max; }
+                        else if (h > max) { w = Math.round((w * max) / h); h = max; }
+                        canvas.width = w; canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        const dataUrl = canvas.toDataURL('image/webp', 0.8);
+                        setGroupMetaDraft((p) => ({ ...p, pfp: dataUrl }));
+                      };
+                      img.src = String(reader.result || '');
+                    };
+                    reader.readAsDataURL(file);
+                  };
+
                   const saveGroupMeta = async () => {
                     const nextMeta = {
+                      ...groupMeta,
                       name: (groupMetaDraft.name || 'Group chat').trim().slice(0, 40),
                       pfp: (groupMetaDraft.pfp || '').trim(),
-                      retention: groupMetaDraft.retention || '24h'
+                      retention: groupMetaDraft.retention || '24h',
+                      wallpaper: groupMetaDraft.wallpaper || 'obsidian',
+                      slowMode: Number(groupMetaDraft.slowMode || 0)
                     };
                     setGroupMeta(nextMeta);
                     setGroupSettingsOpen(false);
@@ -5023,12 +5124,15 @@ const playIntroAudio = () => {
                     setCopyToast('Group chat updated');
                     setTimeout(() => setCopyToast(''), 1800);
                   };
+
                   const gcBoxClass = groupFullScreen
                     ? 'fixed inset-0 z-[90] bg-black flex flex-col p-3 gap-2'
-                    : 'bg-zinc-950 border border-zinc-800 rounded-2xl p-3 space-y-2';
+                    : 'bg-zinc-950 border border-zinc-800 rounded-2xl p-3 space-y-2 relative';
+
                   return (
-                    <div className={gcBoxClass}>
-                      <div className="flex items-center justify-between gap-2 pb-1 border-b border-zinc-800/80">
+                    <div className={gcBoxClass} onClick={() => { if (groupActiveRxMsgId) setGroupActiveRxMsgId(null); }}>
+                      {/* Header */}
+                      <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-zinc-800/80">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-9 h-9 rounded-full bg-zinc-900 border border-cyan-500/40 overflow-hidden flex items-center justify-center shrink-0 text-sm">
                             {groupMeta.pfp && /^(https?:|data:image\/)/.test(groupMeta.pfp)
@@ -5037,15 +5141,32 @@ const playIntroAudio = () => {
                           </div>
                           <div className="min-w-0">
                             <div className="text-xs font-black text-white truncate">{groupMeta.name || 'Group chat'}</div>
-                            <div className="text-[10px] text-zinc-400 font-mono">{analyticsSummary.total || 1} users</div>
+                            <div className="text-[10px] text-zinc-400 font-mono flex items-center gap-1.5">
+                              <span>{analyticsSummary.total || 1} users</span>
+                              {groupMeta.slowMode > 0 && <span className="text-amber-400">• Slow {groupMeta.slowMode}s</span>}
+                            </div>
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setGroupSearchOpen((v) => !v)}
+                            className="px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-200 hover:bg-zinc-800"
+                            title="Search messages"
+                          >
+                            🔍
+                          </button>
                           {isOwner && (
                             <button
                               type="button"
                               onClick={() => {
-                                setGroupMetaDraft({ name: groupMeta.name || 'Group chat', pfp: groupMeta.pfp || '', retention: groupMeta.retention || '24h' });
+                                setGroupMetaDraft({
+                                  name: groupMeta.name || 'Group chat',
+                                  pfp: groupMeta.pfp || '',
+                                  retention: groupMeta.retention || '24h',
+                                  wallpaper: groupMeta.wallpaper || 'obsidian',
+                                  slowMode: Number(groupMeta.slowMode || 0)
+                                });
                                 setGroupSettingsOpen((v) => !v);
                               }}
                               className="px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-200 hover:bg-zinc-800"
@@ -5074,8 +5195,37 @@ const playIntroAudio = () => {
                         </div>
                       </div>
 
+                      {/* In-chat Search bar (Extra #1) */}
+                      {groupSearchOpen && (
+                        <div className="flex gap-1.5">
+                          <input
+                            value={groupSearchQuery}
+                            onChange={(e) => setGroupSearchQuery(e.target.value)}
+                            placeholder="Search messages or @name..."
+                            className="flex-1 bg-black border border-zinc-700 rounded-lg px-2.5 py-1 text-[11px] text-white"
+                          />
+                          {groupSearchQuery && (
+                            <button type="button" onClick={() => setGroupSearchQuery('')} className="px-2 rounded-lg bg-zinc-800 text-[10px] text-zinc-300">Clear</button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Pinned Message Banner (Extra #2) */}
+                      {groupMeta.pinnedText && (
+                        <div className="flex items-center justify-between gap-2 bg-zinc-900/90 border-l-2 border-cyan-400 rounded-lg px-2.5 py-1.5 text-[10px]">
+                          <button type="button" onClick={() => jumpToMsg(groupMeta.pinnedId)} className="text-left min-w-0 flex-1 truncate">
+                            <span className="font-black text-cyan-400 mr-1.5">📌 Pinned:</span>
+                            <span className="text-zinc-200">{groupMeta.pinnedText}</span>
+                          </button>
+                          {isOwner && (
+                            <button type="button" onClick={clearPinned} className="text-zinc-400 hover:text-white font-black shrink-0">✕</button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Owner Edit Panel: Name, Gallery PFP Upload, 5 Wallpapers, Retention, Slow Mode (Extra #3) */}
                       {isOwner && groupSettingsOpen && (
-                        <div className="bg-zinc-900/90 border border-zinc-700 rounded-xl p-2.5 space-y-2">
+                        <div className="bg-zinc-900/95 border border-zinc-700 rounded-xl p-2.5 space-y-2.5">
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <input
                               value={groupMetaDraft.name}
@@ -5083,13 +5233,36 @@ const playIntroAudio = () => {
                               placeholder="Group chat name"
                               className="bg-black border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
                             />
-                            <input
-                              value={groupMetaDraft.pfp}
-                              onChange={(e) => setGroupMetaDraft((p) => ({ ...p, pfp: e.target.value }))}
-                              placeholder="PFP image URL or emoji"
-                              className="bg-black border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
-                            />
+                            <div className="flex gap-1.5">
+                              <input
+                                value={groupMetaDraft.pfp && groupMetaDraft.pfp.startsWith('data:image/') ? 'Gallery image selected' : groupMetaDraft.pfp}
+                                onChange={(e) => setGroupMetaDraft((p) => ({ ...p, pfp: e.target.value }))}
+                                placeholder="Emoji or image URL"
+                                className="flex-1 min-w-0 bg-black border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                              />
+                              <label className="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-500/50 text-cyan-300 text-[10px] font-black cursor-pointer shrink-0 flex items-center">
+                                Gallery
+                                <input type="file" accept="image/*" onChange={handleGroupPfpUpload} className="hidden" />
+                              </label>
+                            </div>
                           </div>
+
+                          <div className="space-y-1">
+                            <div className="text-[10px] text-zinc-400 font-bold">Default wallpaper (5 styles):</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {wallpaperStyles.map((wp) => (
+                                <button
+                                  key={wp.id}
+                                  type="button"
+                                  onClick={() => setGroupMetaDraft((p) => ({ ...p, wallpaper: wp.id }))}
+                                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${groupMetaDraft.wallpaper === wp.id ? 'bg-cyan-500 text-black border-cyan-400' : 'bg-black text-zinc-300 border-zinc-700'}`}
+                                >
+                                  {wp.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
                           <div className="space-y-1">
                             <div className="text-[10px] text-zinc-400 font-bold">Keep chat history for:</div>
                             <div className="flex flex-wrap gap-1.5">
@@ -5105,6 +5278,23 @@ const playIntroAudio = () => {
                               ))}
                             </div>
                           </div>
+
+                          <div className="space-y-1">
+                            <div className="text-[10px] text-zinc-400 font-bold">Slow mode (anti-spam):</div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {[0, 5, 15, 30].map((sec) => (
+                                <button
+                                  key={sec}
+                                  type="button"
+                                  onClick={() => setGroupMetaDraft((p) => ({ ...p, slowMode: sec }))}
+                                  className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${Number(groupMetaDraft.slowMode) === sec ? 'bg-amber-500 text-black border-amber-400' : 'bg-black text-zinc-300 border-zinc-700'}`}
+                                >
+                                  {sec === 0 ? 'Off' : `${sec}s`}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
                           <div className="flex justify-end gap-1.5">
                             <button type="button" onClick={() => setGroupSettingsOpen(false)} className="px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-300 text-[10px] font-bold">Cancel</button>
                             <button type="button" onClick={saveGroupMeta} className="px-3 py-1 rounded-lg bg-emerald-500 text-black text-[10px] font-black">Save</button>
@@ -5112,20 +5302,20 @@ const playIntroAudio = () => {
                         </div>
                       )}
 
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex gap-1">
-                          {[
-                            { id: 'general', label: 'General' },
-                            { id: 'after_effects', label: 'AE Help' },
-                            { id: 'xml_presets', label: 'XMLs' }
-                          ].map((rm) => (
+                      {/* Wallpaper switcher (quick local pick for users) + Disappear Notice */}
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1 overflow-x-auto">
+                          {wallpaperStyles.map((wp) => (
                             <button
-                              key={rm.id}
+                              key={`pick-${wp.id}`}
                               type="button"
-                              onClick={() => setGroupRoom(rm.id)}
-                              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${groupRoom === rm.id ? 'bg-cyan-500 text-black' : 'bg-black text-zinc-400 border border-zinc-800'}`}
+                              onClick={() => {
+                                setGroupWallpaperLocal(wp.id);
+                                try { localStorage.setItem('sf_group_wp_local_v1', wp.id); } catch {}
+                              }}
+                              className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold border whitespace-nowrap ${activeWpId === wp.id ? 'border-cyan-400 text-cyan-300 bg-cyan-500/10' : 'border-zinc-800 text-zinc-500 bg-black'}`}
                             >
-                              {rm.label}
+                              {wp.label.split(' ')[0]}
                             </button>
                           ))}
                         </div>
@@ -5134,96 +5324,163 @@ const playIntroAudio = () => {
                         </span>
                       </div>
 
-                      <div className={`${groupFullScreen ? 'flex-1' : 'max-h-52'} overflow-y-auto space-y-2 bg-black border border-zinc-900 rounded-xl p-2.5`}>
+                      {/* Messages container with selected Wallpaper */}
+                      <div
+                        style={activeWp.style}
+                        className={`${groupFullScreen ? 'flex-1' : 'max-h-60'} overflow-y-auto space-y-2 border border-zinc-800/80 rounded-xl p-2.5 relative`}
+                      >
                         {visibleRoomMsgs.length === 0 ? (
-                          <p className="text-[11px] text-zinc-500 text-center py-6">No messages in #{groupRoom} yet. Swipe any message to reply!</p>
+                          <p className="text-[11px] text-zinc-400 text-center py-6">No messages yet. Hold any message to react, swipe to reply!</p>
                         ) : (
                           visibleRoomMsgs.map((gm) => {
                             const mine = gm.senderId === myProfileId;
                             const rxEntries = Object.entries(gm.reactions || {}).filter(([, arr]) => Array.isArray(arr) && arr.length > 0);
+                            const isUnreadMention = unreadMentions.some((u) => u.id === gm.id);
+                            const menuOpen = groupActiveRxMsgId === gm.id;
                             return (
                               <div
+                                id={`sf-gc-msg-${gm.id}`}
                                 key={gm.id}
-                                onTouchStart={(e) => { setGroupDragStartX(e.touches[0].clientX); setGroupDragMsgId(gm.id); }}
+                                onClick={(e) => {
+                                  if (isUnreadMention) markMentionRead(gm.id);
+                                  e.stopPropagation();
+                                }}
+                                onContextMenu={(e) => {
+                                  e.preventDefault();
+                                  setGroupActiveRxMsgId(menuOpen ? null : gm.id);
+                                }}
+                                onTouchStart={(e) => {
+                                  setGroupDragStartX(e.touches[0].clientX);
+                                  setGroupDragMsgId(gm.id);
+                                  clearTimeout(groupLongPressRef.current);
+                                  groupLongPressRef.current = setTimeout(() => {
+                                    setGroupActiveRxMsgId(gm.id);
+                                  }, 450);
+                                }}
+                                onTouchMove={() => {
+                                  clearTimeout(groupLongPressRef.current);
+                                }}
                                 onTouchEnd={(e) => {
+                                  clearTimeout(groupLongPressRef.current);
                                   if (groupDragMsgId === gm.id && groupDragStartX != null) {
                                     const dx = e.changedTouches[0].clientX - groupDragStartX;
-                                    if (Math.abs(dx) > 45) setGroupReplyTo(gm);
+                                    if (Math.abs(dx) > 50) setGroupReplyTo(gm);
                                   }
                                   setGroupDragStartX(null);
                                   setGroupDragMsgId(null);
                                 }}
-                                className={`flex flex-col ${mine ? 'items-end' : 'items-start'} gap-0.5`}
+                                className={`flex flex-col ${mine ? 'items-end' : 'items-start'} gap-0.5 select-none`}
                               >
-                                <div className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs border ${mine ? 'bg-cyan-500/15 border-cyan-500/40' : 'bg-zinc-900/90 border-zinc-800'}`}>
+                                {/* Long-press Reaction & Action Popup (Telegram-style) */}
+                                {menuOpen && (
+                                  <div
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="flex flex-wrap items-center gap-1 bg-zinc-900 border border-cyan-500/50 rounded-full px-2 py-1 shadow-xl z-20 mb-0.5"
+                                  >
+                                    {['👍', '❤️', '🔥', '😂', '😮', '😢'].map((em) => (
+                                      <button
+                                        key={`lp-${em}`}
+                                        type="button"
+                                        onClick={() => toggleReaction(gm.id, em)}
+                                        className="text-sm hover:scale-125 transition px-0.5"
+                                      >
+                                        {em}
+                                      </button>
+                                    ))}
+                                    <span className="w-px h-3.5 bg-zinc-700 mx-0.5" />
+                                    <button type="button" onClick={() => { setGroupReplyTo(gm); setGroupActiveRxMsgId(null); }} className="text-[10px] font-bold text-cyan-300 px-1">Reply</button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        try { navigator.clipboard.writeText(String(gm.text || '')); } catch {}
+                                        setGroupActiveRxMsgId(null);
+                                        setCopyToast('Copied');
+                                        setTimeout(() => setCopyToast(''), 1400);
+                                      }}
+                                      className="text-[10px] font-bold text-zinc-300 px-1"
+                                    >
+                                      Copy
+                                    </button>
+                                    {isOwner && (
+                                      <button type="button" onClick={() => pinMessage(gm)} className="text-[10px] font-bold text-amber-300 px-1">Pin</button>
+                                    )}
+                                  </div>
+                                )}
+
+                                <div className={`max-w-[85%] rounded-2xl px-3 py-1.5 text-xs border backdrop-blur-sm ${isUnreadMention ? 'border-amber-400 bg-amber-500/15' : mine ? 'bg-cyan-500/20 border-cyan-500/40' : 'bg-black/65 border-zinc-800/90'}`}>
                                   {gm.replyTo && (
-                                    <div className="mb-1 pl-2 border-l-2 border-cyan-400 text-[10px] text-zinc-400 truncate">
+                                    <div className="mb-1 pl-2 border-l-2 border-cyan-400 text-[10px] text-zinc-300/90 truncate">
                                       <span className="font-bold text-cyan-300">{gm.replyTo.senderName}: </span>{gm.replyTo.text}
                                     </div>
                                   )}
                                   <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0">
                                       <span className={`font-black mr-1.5 ${mine ? 'text-cyan-300' : 'text-pink-400'}`}>{gm.senderName}</span>
+                                      {isUnreadMention && <span className="inline-block mr-1 px-1 py-0.2 rounded bg-amber-500 text-black text-[8px] font-black">@</span>}
                                       <span className="text-zinc-100 break-words">{gm.text}</span>
-                                      <span className="text-[9px] text-zinc-500 ml-1.5">{gm.time}</span>
+                                      <span className="text-[9px] text-zinc-400 ml-1.5">{gm.time}</span>
                                     </div>
-                                    <div className="flex items-center gap-1 shrink-0">
+                                    {isOwner && (
                                       <button
                                         type="button"
-                                        onClick={() => setGroupReplyTo(gm)}
-                                        className="text-[10px] text-zinc-400 hover:text-cyan-300 px-1"
-                                        title="Reply"
+                                        onClick={async (e) => {
+                                          e.stopPropagation();
+                                          const updatedRoom = rawRoomMsgs.filter((m) => m.id !== gm.id);
+                                          const next = { ...groupMessages, general: updatedRoom };
+                                          setGroupMessages(next);
+                                          try { localStorage.setItem('sf_group_chats_v1', JSON.stringify(next)); } catch {}
+                                          try { await set(ref(db, 'sceneflix/groupChats/general'), updatedRoom); } catch {}
+                                          setCopyToast('Message deleted');
+                                          setTimeout(() => setCopyToast(''), 1800);
+                                        }}
+                                        className="p-0.5 rounded hover:bg-rose-600/30 text-rose-400 shrink-0"
+                                        title="Delete Message (Owner)"
                                       >
-                                        ↩
+                                        <Trash2 className="w-3 h-3" />
                                       </button>
-                                      {isOwner && (
+                                    )}
+                                  </div>
+                                  {rxEntries.length > 0 && (
+                                    <div className="flex flex-wrap items-center gap-1 mt-1">
+                                      {rxEntries.map(([em, users]) => (
                                         <button
+                                          key={em}
                                           type="button"
-                                          onClick={async () => {
-                                            const updatedRoom = rawRoomMsgs.filter((m) => m.id !== gm.id);
-                                            const next = { ...groupMessages, [groupRoom]: updatedRoom };
-                                            setGroupMessages(next);
-                                            try { localStorage.setItem('sf_group_chats_v1', JSON.stringify(next)); } catch {}
-                                            try { await set(ref(db, `sceneflix/groupChats/${groupRoom}`), updatedRoom); } catch {}
-                                            setCopyToast('Message deleted');
-                                            setTimeout(() => setCopyToast(''), 1800);
-                                          }}
-                                          className="p-0.5 rounded hover:bg-rose-600/30 text-rose-400"
-                                          title="Delete Message (Owner)"
+                                          onClick={(e) => { e.stopPropagation(); toggleReaction(gm.id, em); }}
+                                          className={`px-1.5 py-0.5 rounded-full text-[10px] border ${users.includes(myProfileId) ? 'bg-cyan-500/25 border-cyan-400 text-white' : 'bg-black/60 border-zinc-700 text-zinc-300'}`}
                                         >
-                                          <Trash2 className="w-3 h-3" />
+                                          {em} {users.length}
                                         </button>
-                                      )}
+                                      ))}
                                     </div>
-                                  </div>
-                                  <div className="flex flex-wrap items-center gap-1 mt-1">
-                                    {rxEntries.map(([em, users]) => (
-                                      <button
-                                        key={em}
-                                        type="button"
-                                        onClick={() => toggleReaction(gm.id, em)}
-                                        className={`px-1.5 py-0.5 rounded-full text-[10px] border ${users.includes(myProfileId) ? 'bg-cyan-500/25 border-cyan-400 text-white' : 'bg-black/60 border-zinc-700 text-zinc-300'}`}
-                                      >
-                                        {em} {users.length}
-                                      </button>
-                                    ))}
-                                    {['👍', '❤️', '🔥', '😂'].map((em) => (
-                                      <button
-                                        key={`add-${em}`}
-                                        type="button"
-                                        onClick={() => toggleReaction(gm.id, em)}
-                                        className="text-[10px] opacity-50 hover:opacity-100 px-0.5"
-                                        title={`React ${em}`}
-                                      >
-                                        {em}
-                                      </button>
-                                    ))}
-                                  </div>
+                                  )}
                                 </div>
                               </div>
                             );
                           })
                         )}
+                        <div ref={groupEndRef} />
+                      </div>
+
+                      {/* Floating Unread @Mention Badge + Scroll to bottom (Extras #4 & #5) */}
+                      <div className="flex items-center justify-end gap-1.5 -mt-1">
+                        {unreadMentions.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => jumpToMsg(unreadMentions[unreadMentions.length - 1].id)}
+                            className="px-2.5 py-1 rounded-full bg-amber-500 text-black text-[10px] font-black shadow animate-pulse"
+                          >
+                            @ {unreadMentions.length} new reply
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => { try { groupEndRef.current?.scrollIntoView({ behavior: 'smooth' }); } catch {} }}
+                          className="px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px] font-bold hover:text-white"
+                          title="Scroll to latest"
+                        >
+                          ↓ Latest
+                        </button>
                       </div>
 
                       {groupReplyTo && (
